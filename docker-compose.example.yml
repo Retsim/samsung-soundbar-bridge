@@ -33,8 +33,8 @@ services:
       # MQTT broker (existing instance). Leave username/password empty for anonymous.
       SSB_MQTT_HOST: "127.0.0.1"
       SSB_MQTT_PORT: "1883"
-      SSB_MQTT_USERNAME: "CHANGE_ME_MQTT_USER"
-      SSB_MQTT_PASSWORD: "CHANGE_ME_MQTT_PASSWORD"
+      SSB_MQTT_USERNAME: ""
+      SSB_MQTT_PASSWORD: ""
       SSB_DISCOVERY_PREFIX: "homeassistant"
 
       # Soundbar Bluetooth MAC. Leave empty to auto-detect the paired Samsung soundbar.
@@ -47,8 +47,8 @@ services:
       # Music Assistant (mandatory in this setup): long-lived token from MA UI
       # Settings -> Profile -> Security, and the MA player ID of the soundbar.
       SSB_MA_URL: "http://127.0.0.1:8095"
-      SSB_MA_TOKEN: "CHANGE_ME_MA_TOKEN"
-      SSB_MA_PLAYER_ID: "CHANGE_ME_MA_PLAYER_ID"
+      SSB_MA_TOKEN: ""              # REQUIRED: replace with the MA long-lived token
+      SSB_MA_PLAYER_ID: ""          # REQUIRED: replace with the MA player ID
 
     healthcheck:
       test: ["CMD", "samsung-soundbar-bridge", "--healthcheck"]
