@@ -47,45 +47,60 @@ ls -l /run/dbus/system_bus_socket
 getent group messagebus   # typical group allowed to use the system bus
 ```
 
-- If the socket is world-accessible on your host, no extra group is required.
-- Otherwise add the host GID to Compose: `group_add: ["<gid>"]` (the example reads `DBUS_GROUP_GID` from `.env`).
-- The container starts as root only long enough for `docker-entrypoint.sh` to grant the single ambient `CAP_NET_RAW` capability to the unprivileged `appuser` (UID/GID 1000), then immediately drops privileges. Docker's default capability set already contains `NET_RAW`; do **not** set `user:` or `cap_drop: ALL` in Compose, or the entrypoint cannot set that ambient capability. No `privileged: true`, no `NET_ADMIN`.
-- Make `./config` readable by UID 1000: `sudo chown -R 1000:1000 ./config`.
+- No `group_add` or `.env` setting is required: the container entrypoint starts as root, joins the group that owns the mounted `/run/dbus/system_bus_socket`, grants the single ambient `CAP_NET_RAW` capability needed by RFCOMM, then immediately drops to the unprivileged `appuser` (UID/GID 1000). Docker's default capability set already contains `NET_RAW`; do **not** set `user:` or `cap_drop: ALL` in Compose. No `privileged: true`, no `NET_ADMIN`.
+- Make `./config` readable by UID 1000 if you use a config file: `sudo chown -R 1000:1000 ./config` (or `chmod 644 config.toml`).
 
-## 4. Configure
+## 4. Configure (optional)
+
+**Zero-config defaults work without any file** (assuming an anonymous MQTT broker on the same host and one paired Samsung soundbar):
+
+- MQTT: `127.0.0.1:1883`, no credentials (Compose uses `network_mode: host`);
+- Bluetooth MAC: auto-detected from the host's paired BlueZ devices;
+- Sendspin player ID: auto-detected from Sendspin Bluetooth Bridge's retained Home Assistant MQTT discovery, matched by the soundbar's Bluetooth MAC;
+- Music Assistant HTTP control: disabled (the example HA automation pauses `media_player` instead).
+
+Create `config/config.toml` only if you need an override:
 
 ```bash
 mkdir -p config
-cp examples/config.toml config/config.toml
+cp examples/config.toml config/config.toml   # all keys are optional and commented
 $EDITOR config/config.toml
 ```
 
-Mandatory values:
+Typical overrides:
 
-- `[bluetooth] mac` — soundbar MAC address.
-- `[mqtt] host` — MQTT broker hostname/IP reachable from the container (do not leave `mosquitto` if your broker is elsewhere).
-- `[sendspin] player_id` — the Sendspin Bluetooth Bridge player ID for this soundbar (the `<player_id>` in `sendspin/<player_id>/state`). Disable with `enabled = false` if you only want SPP control without A2DP coordination.
-- `[music_assistant] player_id` — Music Assistant player ID (often the same as Sendspin player ID); `enabled = false` if you do not want the bridge to call MA pause/play.
+- **MQTT authentication** (if your broker requires it):
+  ```toml
+  [mqtt]
+  username = "my-user"
+  password = "my-password"
+  ```
+  This is the normal place for the password; no `.env` is needed. The file is mounted in the container, is not committed (`.gitignore`), and secrets are excluded from object representations/logs. You may still use `SSB_MQTT_PASSWORD` instead if you prefer.
+- **Explicit soundbar MAC** (if auto-detection finds several paired soundbars, or no D-Bus access):
+  ```toml
+  [bluetooth]
+  mac = "AA:BB:CC:DD:EE:FF"
+  ```
+- **Explicit Sendspin player ID** (only if you do not want MQTT auto-detection):
+  ```toml
+  [sendspin]
+  auto_detect = false
+  player_id = "soundbar"
+  ```
+- **Music Assistant HTTP control** (optional; required only for `button.soundbar_start_music` and for the controller itself to pause MA):
+  ```toml
+  [music_assistant]
+  enabled = true
+  url = "http://127.0.0.1:8095"
+  player_id = "soundbar"
+  token = "long-lived-token-from-MA-profile-security"
+  ```
+  Without it, add the HA automation from `examples/homeassistant/automations.yaml` so HA pauses `media_player.soundbar` when the bar leaves Bluetooth.
 
-Secrets:
-
-```bash
-cat > .env <<'EOF'
-SSB_MQTT_PASSWORD=your-mqtt-password
-SSB_MA_TOKEN=your-music-assistant-long-lived-token
-# DBUS_GROUP_GID=109   # only if needed; see getent group messagebus
-TZ=Europe/Paris
-EOF
-chmod 600 .env
-```
-
-Never put passwords or tokens in `config.toml`; `SSB_MQTT_PASSWORD` and `SSB_MA_TOKEN` are read from the environment and excluded from `repr`/logs.
-
-Validate the configuration without running the service:
+Validate a configuration file explicitly:
 
 ```bash
 docker compose run --rm samsung-soundbar-bridge --config /config/config.toml --check-config
-docker compose run --rm samsung-soundbar-bridge --config /config/config.toml --dump-discovery | head -60
 ```
 
 ## 5. Start with Docker Compose
@@ -104,10 +119,11 @@ Expected logs:
 ```text
 Starting Samsung Soundbar Bridge 0.1.0
 Soundbar Soundbar Salon (HW-K450) at AA:BB:CC:DD:EE:FF; RFCOMM channels=[1, 2]; ...
-MQTT 192.0.2.10:1883 topic_prefix=samsung_soundbar/soundbar ...
+MQTT 127.0.0.1:1883 topic_prefix=samsung_soundbar/soundbar ...
 Startup policy: auto_connect_on_start=False; unknown_disconnect=manual; ...
 MQTT connected ...
-Published 20 Home Assistant discovery payloads
+Using auto-detected soundbar MAC AA:BB:CC:DD:EE:FF
+Published 26 Home Assistant discovery payloads
 ```
 
 At startup the service **does not connect to the soundbar**. It only connects to MQTT and publishes availability/discovery/state. This is intentional: a reboot must not wake the bar or interrupt TV.
@@ -153,8 +169,8 @@ The full test plan is in [`TESTING.md`](TESTING.md).
 If you do not want Sendspin Bluetooth Bridge:
 
 1. Run Music Assistant's **Local Audio** app (`music-assistant/local-audio-addon`) on the same host and choose the soundbar A2DP sink as its output. It appears in MA as a Sendspin player.
-2. Keep `[sendspin] enabled = true` and set `player_id`; the `sendspin/<player_id>/state` topic will not exist unless something publishes it. The prepare step will then fail waiting for `bluetooth_connected` after `wake_timeout`.
-   - For this setup, set `[sendspin] enabled = false` (or raise `wake_timeout` and accept no readiness confirmation) and manage A2DP connection/reconnection with host scripts/systemd; the SPP controller still selects D.IN/Mobile, powers off, queries state, and reports the state via MQTT.
+2. With auto-detection enabled (default), no Sendspin bridge discovery exists for the soundbar, so the bridge logs a warning and continues with **SPP-only readiness** (it selects `Mobile` and returns success without waiting for `bluetooth_connected`); set `[sendspin] enabled = false` explicitly if you want to silence the warning.
+   - Manage A2DP connection/reconnection with host scripts/systemd; the SPP controller still selects D.IN/Mobile, powers off, queries state, and reports the state via MQTT.
    - A2DP reconnection/standby is not handled by Local Audio, so radio-loss recovery of the audio link is your responsibility. Sendspin BT Bridge is recommended when you want the automated lifecycle.
 
 ## 9. Without Docker (development / systemd)
@@ -163,7 +179,7 @@ If you do not want Sendspin Bluetooth Bridge:
 python3.13 -m venv .venv
 . .venv/bin/activate
 pip install -e .
-SSB_CONFIG=./config/config.toml SSB_MQTT_PASSWORD=... SSB_MA_TOKEN=... samsung-soundbar-bridge
+SSB_CONFIG=./config/config.toml samsung-soundbar-bridge
 ```
 
 On the host, install the `samsung-soundbar-bridge` systemd service if desired; run as a user in the `messagebus` group or with `AmbientCapabilities=CAP_NET_RAW` (and no `bluetoothd` management).
@@ -178,11 +194,12 @@ The service is designed to be packageable as a Home Assistant App: it needs host
 |---|---|
 | `Unable to connect RFCOMM SPP ... channel 1/2` | Bar off/out of range, not paired on this host, wrong MAC, wrong channel list, or missing `NET_RAW`. Check `bluetoothctl info` and logs. |
 | `AF_BLUETOOTH` / `BTPROTO_RFCOMM` missing | Python was built without Bluetooth socket support; use the official Docker image (Python 3.13 slim has it). |
-| Permission denied on `/run/dbus/system_bus_socket` | Add host `messagebus` GID to `group_add` and mount the socket. |
-| MQTT keeps reconnecting | Broker host/port/credentials; container cannot reach host `localhost` (use the broker IP, an attached Docker network, or `network_mode: host`). |
+| Permission denied on `/run/dbus/system_bus_socket` | Check that the socket is mounted at `/run/dbus/system_bus_socket` and readable; the entrypoint automatically joins its owning group. |
+| MQTT keeps reconnecting | Broker host/port/credentials; with host networking the local broker is `127.0.0.1`; if the broker is elsewhere set `[mqtt] host` in config.toml. |
 | Discovery entities absent | `discovery_prefix` must match HA MQTT; check retained topics with `mosquitto_sub -t 'homeassistant/#' -v`; restart MQTT integration after first discovery if needed. |
 | `prepare_music` fails at “soundbar refused Bluetooth source” | Bar returned a source other than 6; bar may be in a mode/state refusing the request, or Bluetooth Power is off. Check `TX/RX` logs. |
-| `Bluetooth audio output was not confirmed` | Sendspin bridge is disabled/not running, `player_id`/topic mismatch, or wake timed out. Check `sendspin/<player_id>/state` and the bridge UI. |
+| `Bluetooth audio output was not confirmed` | A Sendspin bridge was detected/bound but A2DP did not come up within `wake_timeout`: check the bridge UI and `sendspin/<player_id>/state`. If no bridge exists, prepare succeeds without readiness confirmation instead. |
+| `Bluetooth soundbar discovery failed` | Pair the bar on the host first (`bluetoothctl`), mount the D-Bus socket, or set `[bluetooth] mac` explicitly. |
 | `power_off unavailable` | SPP not connected; the controller never reconnects just to power off. Press Reconnect or prepare music first. |
 | Music stops when TV is selected, then auto-reconnects? | Should not happen. Check the bar actually sent `SWITCH_SOURCE` and logs show `Manual takeover`; if not, validate/enable `probe_source_on_stream_stop`. |
 | Volume slider in Music Assistant moves but D.IN volume doesn't change | MA volume controls A2DP only. Use `button.soundbar_volume_up/down` for the bar's own volume on D.IN/AUX/HDMI/USB. |

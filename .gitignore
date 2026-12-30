@@ -9,7 +9,8 @@ htmlcov/
 dist/
 build/
 .env
-config.toml
+/config.toml
+/config/
 *.log
 .idea/
 .vscode/

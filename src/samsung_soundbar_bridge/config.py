@@ -29,7 +29,7 @@ class AppConfig:
 
 @dataclass(frozen=True, slots=True)
 class MqttConfig:
-    host: str = "mosquitto"
+    host: str = "127.0.0.1"
     port: int = 1883
     username: str = ""
     password: str = field(default="", repr=False)
@@ -42,7 +42,9 @@ class MqttConfig:
 
 @dataclass(frozen=True, slots=True)
 class BluetoothConfig:
-    mac: str = ""
+    mac: str = ""  # optional: auto-detected from paired BlueZ devices when empty
+    auto_detect: bool = True
+    name_hint: str = "Soundbar"
     adapter: str = "hci0"
     spp_channels: tuple[int, ...] = (1, 2)
     connect_timeout: float = 10.0
@@ -64,10 +66,12 @@ class SoundbarConfig:
 @dataclass(frozen=True, slots=True)
 class SendspinConfig:
     enabled: bool = True
-    player_id: str = ""
+    player_id: str = ""  # optional: auto-detected from MQTT discovery using the soundbar MAC
+    auto_detect: bool = True
     state_topic: str = ""
     command_topic_prefix: str = ""
     wake_timeout: float = 12.0
+    discovery_timeout: float = 2.0
 
     def resolved_state_topic(self) -> str:
         if self.state_topic:
@@ -83,7 +87,7 @@ class SendspinConfig:
 @dataclass(frozen=True, slots=True)
 class MusicAssistantConfig:
     enabled: bool = False
-    url: str = "http://music-assistant:8095"
+    url: str = "http://127.0.0.1:8095"
     player_id: str = ""
     token: str = field(default="", repr=False)
     timeout: float = 5.0
@@ -123,9 +127,9 @@ class Config:
     def validate(self) -> None:
         if not self.app.node_id or not re.match(r"^[A-Za-z0-9_-]+$", self.app.node_id):
             raise ConfigError("app.node_id must match [A-Za-z0-9_-]+")
-        if not self.bluetooth.mac:
-            raise ConfigError("bluetooth.mac is required (AA:BB:CC:DD:EE:FF)")
-        if not MAC_RE.match(self.bluetooth.mac):
+        if not self.bluetooth.mac and not self.bluetooth.auto_detect:
+            raise ConfigError("bluetooth.mac is required when bluetooth.auto_detect=false")
+        if self.bluetooth.mac and not MAC_RE.match(self.bluetooth.mac):
             raise ConfigError(f"invalid bluetooth.mac: {self.bluetooth.mac!r}")
         if not self.bluetooth.spp_channels:
             raise ConfigError("bluetooth.spp_channels must not be empty")
@@ -136,10 +140,13 @@ class Config:
             raise ConfigError("mqtt.topic_prefix must be a literal topic, without wildcards")
         if not self.soundbar.sources:
             raise ConfigError("soundbar.sources must not be empty")
-        if self.sendspin.enabled and not (self.sendspin.player_id or self.sendspin.state_topic):
-            raise ConfigError("sendspin.player_id is required when sendspin.enabled=true")
-        if self.sendspin.enabled and not (self.sendspin.player_id or self.sendspin.command_topic_prefix):
-            raise ConfigError("sendspin.player_id is required to derive the command topic prefix")
+        if self.sendspin.enabled and not self.sendspin.auto_detect:
+            if not (self.sendspin.player_id or self.sendspin.state_topic):
+                raise ConfigError(
+                    "sendspin.player_id or sendspin.state_topic is required when sendspin.auto_detect=false"
+                )
+            if not (self.sendspin.player_id or self.sendspin.command_topic_prefix):
+                raise ConfigError("sendspin.player_id is required to derive the command topic prefix")
         if self.music_assistant.enabled and not self.music_assistant.player_id:
             raise ConfigError("music_assistant.player_id is required when music_assistant.enabled=true")
         if self.reconnect.max_attempts < 0:
@@ -205,7 +212,9 @@ def _sources(raw: Any) -> tuple[Source, ...]:
     return tuple(result)
 
 
-def load_config(path: str | os.PathLike[str], *, env: dict[str, str] | None = None) -> Config:
+def load_config(
+    path: str | os.PathLike[str], *, env: dict[str, str] | None = None, allow_missing: bool = False
+) -> Config:
     """Load and validate a TOML configuration file.
 
     Secrets are read from the environment (``SSB_MQTT_PASSWORD``,
@@ -217,7 +226,9 @@ def load_config(path: str | os.PathLike[str], *, env: dict[str, str] | None = No
     try:
         raw = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise ConfigError(f"configuration file not found: {cfg_path}") from exc
+        if not allow_missing:
+            raise ConfigError(f"configuration file not found: {cfg_path}") from exc
+        raw = {}
     except OSError as exc:
         raise ConfigError(f"cannot read configuration file {cfg_path}: {exc}") from exc
     except tomllib.TOMLDecodeError as exc:
@@ -245,7 +256,7 @@ def load_config(path: str | os.PathLike[str], *, env: dict[str, str] | None = No
 
     password = environ.get("SSB_MQTT_PASSWORD", str(mqtt.get("password", "")))
     mqtt_cfg = MqttConfig(
-        host=str(environ.get("SSB_MQTT_HOST", mqtt.get("host", "mosquitto"))),
+        host=str(environ.get("SSB_MQTT_HOST", mqtt.get("host", "127.0.0.1"))),
         port=_int(environ.get("SSB_MQTT_PORT", mqtt.get("port", 1883)), "mqtt.port"),
         username=str(environ.get("SSB_MQTT_USERNAME", mqtt.get("username", ""))),
         password=password,
@@ -261,6 +272,8 @@ def load_config(path: str | os.PathLike[str], *, env: dict[str, str] | None = No
         raise ConfigError("bluetooth.spp_channels must be a list of RFCOMM channels")
     bt_cfg = BluetoothConfig(
         mac=str(environ.get("SSB_BT_MAC", bt.get("mac", ""))).upper(),
+        auto_detect=_bool(bt.get("auto_detect", True), "bluetooth.auto_detect"),
+        name_hint=str(bt.get("name_hint", "Soundbar")),
         adapter=str(bt.get("adapter", "hci0")),
         spp_channels=tuple(_int(c, "bluetooth.spp_channels") for c in channels_raw),
         connect_timeout=_float(bt.get("connect_timeout", 10.0), "bluetooth.connect_timeout"),
@@ -281,15 +294,17 @@ def load_config(path: str | os.PathLike[str], *, env: dict[str, str] | None = No
     ss_cfg = SendspinConfig(
         enabled=_bool(ss.get("enabled", True), "sendspin.enabled"),
         player_id=player_id,
+        auto_detect=_bool(ss.get("auto_detect", True), "sendspin.auto_detect"),
         state_topic=str(ss.get("state_topic", "")),
         command_topic_prefix=str(ss.get("command_topic_prefix", "")),
         wake_timeout=_float(ss.get("wake_timeout", 12.0), "sendspin.wake_timeout"),
+        discovery_timeout=_float(ss.get("discovery_timeout", 2.0), "sendspin.discovery_timeout"),
     )
 
     token_env = str(ma.get("token_env", "SSB_MA_TOKEN"))
     ma_cfg = MusicAssistantConfig(
         enabled=_bool(ma.get("enabled", False), "music_assistant.enabled"),
-        url=str(environ.get("SSB_MA_URL", ma.get("url", "http://music-assistant:8095"))),
+        url=str(environ.get("SSB_MA_URL", ma.get("url", "http://127.0.0.1:8095"))),
         player_id=str(environ.get("SSB_MA_PLAYER_ID", ma.get("player_id", player_id if ss_cfg.enabled else ""))),
         token=str(environ.get("SSB_MA_TOKEN", environ.get(token_env, ""))),
         timeout=_float(ma.get("timeout", 5.0), "music_assistant.timeout"),

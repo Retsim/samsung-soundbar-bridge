@@ -1,16 +1,24 @@
-# Example Docker Compose for Home Assistant Container on Linux.
+# Minimal Docker Compose for Home Assistant Container on Linux.
 #
-# Prerequisites on the host:
-#   * BlueZ running and the soundbar paired once (bluetoothctl).
-#   * A dedicated Bluetooth Classic dongle (the bridge never starts bluetoothd).
-#   * PipeWire/PulseAudio + Sendspin Bluetooth Bridge already handle A2DP,
-#     or you accept managing BlueZ/A2DP separately for first tests.
-#   * MQTT broker reachable from this container.
+# No .env, no mandatory settings, no secrets in Compose:
+#   * /config/config.toml is optional. Without it the bridge uses defaults:
+#     MQTT on 127.0.0.1:1883 (anonymous), soundbar MAC auto-detected from the
+#     paired BlueZ devices, Sendspin player auto-detected from MQTT discovery,
+#     Music Assistant API disabled.
+#   * If your MQTT broker needs a username/password (or the soundbar is not
+#     auto-detected), put those values in ./config/config.toml. Examples:
+#         [mqtt]
+#         username = "zigbee2mqtt"
+#         password = "secret"
+#   * Docker host networking makes a broker on the same host reachable at
+#     127.0.0.1. Change mqtt.host in config.toml if the broker is elsewhere.
 #
-# Create ./config/config.toml from examples/config.toml and a .env file:
-#   SSB_MQTT_PASSWORD=...
-#   SSB_MA_TOKEN=...
-#   DBUS_GROUP_GID=...   # optional, host GID of group owning /run/dbus/system_bus_socket
+# Host prerequisites:
+#   * BlueZ running, soundbar paired once on the host (bluetoothctl pair/trust).
+#   * BlueZ D-Bus socket at /run/dbus/system_bus_socket (mounted below).
+#   * Optional: Sendspin Bluetooth Bridge for A2DP/Music Assistant playback.
+#   * Optional: Music Assistant HTTP API token in config.toml if you want the
+#     bridge itself to pause/play MA (otherwise use the HA automation example).
 
 services:
   samsung-soundbar-bridge:
@@ -19,27 +27,16 @@ services:
     container_name: samsung-soundbar-bridge
     restart: unless-stopped
     init: true
-    # host networking is optional; it makes a broker on 127.0.0.1 reachable.
-    # network_mode: host
-    # Keep the default Docker capability set: the entrypoint uses it briefly
-    # (root -> appuser) to grant the single ambient CAP_NET_RAW needed by
-    # RFCOMM, then runs unprivileged.  Do NOT add `user:` or `cap_drop: ALL`.
-    # Uncomment if /run/dbus/system_bus_socket is not world-accessible:
-    # group_add:
-    #   - "${DBUS_GROUP_GID:?set DBUS_GROUP_GID in .env}"
+    network_mode: host
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp
     volumes:
+      # Optional config file; the directory may be empty (zero-config defaults).
       - ./config:/config
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
-    environment:
-      SSB_CONFIG: /config/config.toml
-      SSB_MQTT_PASSWORD: ${SSB_MQTT_PASSWORD:-}
-      SSB_MA_TOKEN: ${SSB_MA_TOKEN:-}
-      TZ: ${TZ:-Europe/Paris}
     healthcheck:
       test: ["CMD", "samsung-soundbar-bridge", "--config", "/config/config.toml", "--healthcheck"]
       interval: 30s
@@ -51,11 +48,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-# If your MQTT broker runs in another Compose project, attach this service to
-# that project's network instead of using host networking, for example:
-#
-# networks:
-#   default:
-#     name: homeassistant
-#     external: true

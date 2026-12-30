@@ -80,27 +80,107 @@ class SendspinState:
 
 
 class SendspinLink:
-    """Pure MQTT topic/state adapter, easy to test without a broker."""
+    """Pure MQTT topic/state adapter, easy to test without a broker.
+
+    The player ID can be configured explicitly or auto-detected from the
+    Sendspin bridge's retained Home Assistant discovery payload (the payload
+    carries ``state_topic = sendspin/<player_id>/state`` and the device's
+    Bluetooth MAC in ``device.connections``).
+    """
 
     def __init__(self, config: SendspinConfig) -> None:
         self.config = config
         self.state = SendspinState(available=False)
         self._changed = asyncio.Event()
+        self._bound_event = asyncio.Event()
+        self._player_id = config.player_id
+        self._state_topic = ""
+        self._command_prefix = ""
+        if config.player_id or config.state_topic:
+            self._state_topic = config.resolved_state_topic()
+            self._command_prefix = config.resolved_command_prefix()
+        if self._state_topic and self._command_prefix:
+            self._bound_event.set()
 
     @property
     def enabled(self) -> bool:
-        return self.config.enabled and bool(self.config.player_id or self.config.state_topic)
+        return self.config.enabled and bool(self._state_topic and self._command_prefix)
+
+    @property
+    def bound(self) -> bool:
+        return bool(self._state_topic and self._command_prefix)
+
+    @property
+    def player_id(self) -> str:
+        return self._player_id
 
     @property
     def state_topic(self) -> str:
-        return self.config.resolved_state_topic()
+        return self._state_topic
 
     @property
     def command_prefix(self) -> str:
-        return self.config.resolved_command_prefix()
+        return self._command_prefix
 
     def command_topic(self, command: str) -> str:
         return f"{self.command_prefix}/{command}"
+
+    def bind(self, player_id: str, state_topic: str = "", command_prefix: str = "") -> bool:
+        """Bind to a Sendspin player.
+
+        Returns ``True`` when the binding changed (so MQTT can (re)subscribe).
+        """
+
+        player_id = player_id.strip().strip("/")
+        if not player_id:
+            return False
+        state = (state_topic or f"sendspin/{player_id}/state").strip()
+        prefix = (command_prefix or f"sendspin/{player_id}/cmd").strip().rstrip("/")
+        if not state.startswith("sendspin/") or not prefix:
+            return False
+        changed = state != self._state_topic or prefix != self._command_prefix or player_id != self._player_id
+        self._player_id = player_id
+        self._state_topic = state
+        self._command_prefix = prefix
+        self._bound_event.set()
+        if changed:
+            # A previous player's state no longer applies.
+            self.state = SendspinState(available=False)
+            self._changed.set()
+            logger.info("Sendspin link bound to player %s (%s)", player_id, state)
+        return changed
+
+    @staticmethod
+    def parse_discovery(payload: dict[str, Any]) -> tuple[str, str, str] | None:
+        """Extract (player_id, state_topic, command_prefix) from a Sendspin HA discovery payload."""
+
+        state_topic = payload.get("state_topic")
+        if not isinstance(state_topic, str):
+            return None
+        prefix = "sendspin/"
+        suffix = "/state"
+        if not (state_topic.startswith(prefix) and state_topic.endswith(suffix)):
+            return None
+        player_id = state_topic[len(prefix) : -len(suffix)]
+        if not player_id or "/" in player_id:
+            return None
+        command_prefix = f"sendspin/{player_id}/cmd"
+        command_topic = payload.get("command_topic")
+        if isinstance(command_topic, str) and command_topic.startswith(f"{command_prefix}/"):
+            command_prefix = command_topic.rsplit("/", 1)[0]
+        return player_id, state_topic, command_prefix
+
+    async def wait_bound(self, timeout: float) -> bool:
+        """Wait briefly for MQTT discovery to bind a player ID."""
+
+        if self.bound:
+            return True
+        try:
+            async with asyncio.timeout(timeout):
+                await self._bound_event.wait()
+        except TimeoutError:
+            pass
+        return self.bound
 
     def handle_state_payload(self, payload: bytes | str) -> SendspinState:
         try:

@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         return _healthcheck(path, max_age=30.0)
 
     try:
-        config = load_config(args.config)
+        config = load_config(args.config, allow_missing=not (args.check_config or args.dump_discovery))
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     log_level = args.log_level.upper() if args.log_level else config.app.log_level
 
     if args.check_config:
-        print(f"Configuration OK ({config.app.node_id} / {config.bluetooth.mac})")
+        print(f"Configuration OK ({config.app.node_id} / {config.bluetooth.mac or 'MAC auto'})")
         return 0
 
     if args.dump_discovery:

@@ -25,6 +25,7 @@ classifiers = [
 dependencies = [
   "aiomqtt>=2.4,<3",
   "aiohttp>=3.10,<4",
+  "dbus-fast>=2.24,<3",
 ]
 
 [project.optional-dependencies]

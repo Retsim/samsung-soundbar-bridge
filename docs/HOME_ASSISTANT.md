@@ -146,10 +146,7 @@ Recommended voice setup:
 
 ## 6. Automations
 
-The controller already pauses Music Assistant and releases A2DP on manual source changes and power-off. [`examples/homeassistant/automations.yaml`](../examples/homeassistant/automations.yaml) adds optional defense-in-depth:
-
-- pause MA when `sensor.soundbar_active_source` leaves `Bluetooth`;
-- create a persistent notification when `sensor.soundbar_stop_reason` becomes `reconnect_failed`.
+By default (`[music_assistant] enabled = false`), the controller has no Music Assistant API token and therefore cannot pause MA itself. [`examples/homeassistant/automations.yaml`](../examples/homeassistant/automations.yaml) is then the normal way to pause `media_player.soundbar` when the bar leaves Bluetooth; the controller still releases A2DP through Sendspin and enforces manual priority. If you enable the optional Music Assistant API integration, the controller pauses MA itself and the automation becomes defense-in-depth. The automation file also creates a persistent notification when `sensor.soundbar_stop_reason` becomes `reconnect_failed`.
 
 ## 7. MQTT debugging
 

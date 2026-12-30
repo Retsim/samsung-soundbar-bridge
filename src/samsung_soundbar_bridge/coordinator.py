@@ -346,6 +346,8 @@ class Coordinator:
             self._cancel_retry()
             self.state_machine.apply(ConnectRequested(reason="music"))
             await self._notify()
+            if self.config.sendspin.enabled and not self.sendspin.enabled and self.sendspin.config.auto_detect:
+                await self.sendspin.wait_bound(self.config.sendspin.discovery_timeout)
             if not await self._ensure_spp_for_action(allow_bridge_wake=True):
                 self.state_machine.apply(ExplicitDisconnect(DisconnectReason.RECONNECT_FAILED.value))
                 self._handle_error("Music preparation failed: SPP connection unavailable")
@@ -375,6 +377,14 @@ class Coordinator:
                         )
                         return False
                 # Ask the bridge to wake the A2DP/ACL link before playback starts.
+                # With zero-config auto-detection, no bridge found simply means
+                # SPP-only control (or Local Audio manages A2DP itself).
+                if self.config.sendspin.enabled and not self.sendspin.bound:
+                    logger.warning(
+                        "No Sendspin Bluetooth Bridge player was discovered for %s; "
+                        "continuing without A2DP readiness confirmation",
+                        self.snapshot.model or "this soundbar",
+                    )
                 commands = self.sendspin.prepare_commands()
                 if commands:
                     await self._publish_bridge_commands(commands)

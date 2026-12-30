@@ -1,0 +1,64 @@
+# Samsung Soundbar Bridge — minimal example configuration.
+#
+# Everything here is optional: an empty file (or no file at all in Docker)
+# uses zero-config defaults:
+#   * MQTT 127.0.0.1:1883, anonymous;
+#   * soundbar MAC auto-detected from the host's paired BlueZ devices;
+#   * Sendspin player auto-detected from Sendspin Bluetooth Bridge MQTT discovery;
+#   * Music Assistant HTTP control disabled.
+#
+# Put MQTT credentials here (not in a .env file) if your broker requires them.
+
+[app]
+node_id = "soundbar"          # stable prefix for HA entities/topics (select.soundbar_source, ...)
+name = "Soundbar Salon"       # HA device name only
+model = "HW-K450"
+
+# [mqtt]
+# host = "127.0.0.1"          # host networking: broker on the same host
+# port = 1883
+# username = "my-mqtt-user"
+# password = "my-mqtt-password"   # or use the optional SSB_MQTT_PASSWORD env var
+# discovery_prefix = "homeassistant"
+# topic_prefix = "samsung_soundbar/soundbar"
+
+# [bluetooth]
+# mac = "AA:BB:CC:DD:EE:FF"   # leave unset: auto-detected among paired BlueZ soundbars
+# auto_detect = true
+# name_hint = "Soundbar"
+# adapter = "hci1"            # informational; host BlueZ owns the adapter
+# spp_channels = [1, 2]
+# connect_timeout = 10
+
+# [sendspin]
+# enabled = true
+# auto_detect = true          # finds sendspin/<player_id>/state via MQTT discovery for the soundbar MAC
+# player_id = ""              # set only to bypass auto-detection
+# wake_timeout = 12
+
+# [music_assistant]          # optional: lets the bridge itself pause/resume MA.
+# enabled = false             # if false, the HA automation example pauses MA instead.
+# url = "http://127.0.0.1:8095"
+# player_id = "soundbar"
+# token = "long-lived MA token"   # create in MA UI; or use optional SSB_MA_TOKEN env var
+# timeout = 5
+
+# [soundbar]
+# sources = ["din", "a2dp", "aux", "hdmi", "usb"]
+# command_timeout = 4.0
+# query_timeout = 3.0
+# ensure_bt_power_on_music = true
+# probe_on_connect = true
+# probe_source_on_stream_stop = false  # experimental GET_CURRENT_SOURCE after A2DP stops
+
+# [reconnect]
+# max_attempts = 3
+# backoff_seconds = [2, 5, 10]
+# unknown_disconnect = "manual"       # safe default; "reconnect" is opt-in
+
+# [automation]
+# auto_connect_on_start = false       # keep false: never wake bar / interrupt TV at startup
+# release_audio_on_external_source = true
+# pause_ma_on_external_source = true
+# pause_ma_on_power_off = true
+# switch_source_to_a2dp_on_music = true

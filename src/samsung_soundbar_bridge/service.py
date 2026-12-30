@@ -7,10 +7,12 @@ import contextlib
 import logging
 import signal
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from .config import Config
 from .coordinator import Coordinator
+from .discovery import DiscoveryError, detect_soundbar_mac
 from .driver import SoundbarDriver
 from .integrations.music_assistant import MusicAssistantClient
 from .integrations.sendspin import SendspinLink
@@ -103,9 +105,10 @@ def log_config_summary(config: Config) -> None:
         config.mqtt.tls,
     )
     logger.info(
-        "Sendspin enabled=%s player_id=%s; Music Assistant enabled=%s pause_on_takeover=%s",
+        "Sendspin enabled=%s player_id=%s (auto=%s); Music Assistant enabled=%s pause_on_takeover=%s",
         config.sendspin.enabled,
-        config.sendspin.player_id or "-",
+        config.sendspin.player_id or "auto",
+        config.sendspin.auto_detect,
         config.music_assistant.enabled,
         config.automation.pause_ma_on_external_source,
     )
@@ -121,6 +124,14 @@ def log_config_summary(config: Config) -> None:
 async def run_service(config: Config) -> None:
     """Run until SIGINT/SIGTERM, then close cleanly."""
 
+    try:
+        mac = await detect_soundbar_mac(config)
+    except DiscoveryError as exc:
+        logger.error("Bluetooth soundbar discovery failed: %s", exc)
+        raise SystemExit(1) from exc
+    if mac != config.bluetooth.mac:
+        logger.info("Using auto-detected soundbar MAC %s", mac)
+        config = replace(config, bluetooth=replace(config.bluetooth, mac=mac))
     coordinator, mqtt, heartbeat = build_runtime(config)
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()

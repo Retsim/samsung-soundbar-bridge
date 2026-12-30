@@ -339,3 +339,149 @@ async def test_mqtt_connect_publishes_retained_and_commands_non_retained(tmp_pat
     assert client.published[-1]["topic"] == "samsung_soundbar/soundbar/availability"
     assert client.published[-1]["payload"] == "offline"
     assert client.published[-1]["retain"] is True
+
+
+def test_select_soundbar_from_bluez_objects():
+    from samsung_soundbar_bridge.discovery import select_soundbar_from_objects
+
+    objects = {
+        "/org/bluez/hci1/dev_AA_BB_CC_DD_EE_FF": {
+            "org.bluez.Device1": {
+                "Address": "AA:BB:CC:DD:EE:FF",
+                "Name": "[Samsung] Soundbar HW-K450",
+                "Alias": "Soundbar Salon",
+                "Paired": True,
+                "Connected": False,
+            }
+        },
+        "/org/bluez/hci1/dev_11_22_33_44_55_66": {
+            "org.bluez.Device1": {
+                "Address": "11:22:33:44:55:66",
+                "Name": "Phone",
+                "Paired": True,
+            }
+        },
+        "/org/bluez/hci1/dev_00_11_22_33_44_55": {
+            "org.bluez.Device1": {
+                "Address": "00:11:22:33:44:55",
+                "Name": "[Samsung] Soundbar unpaired",
+                "Paired": False,
+            }
+        },
+    }
+    result = select_soundbar_from_objects(objects, model="HW-K450")
+    assert result.mac == "AA:BB:CC:DD:EE:FF"
+    # Explicit MAC hint wins even if the device name is custom.
+    custom = {
+        "/org/bluez/hci1/dev_AA_BB_CC_DD_EE_FF": {
+            "org.bluez.Device1": {
+                "Address": "AA:BB:CC:DD:EE:FF",
+                "Name": "Living room speaker",
+                "Paired": True,
+            }
+        }
+    }
+    assert select_soundbar_from_objects(custom, mac_hint="aa:bb:cc:dd:ee:ff").mac == "AA:BB:CC:DD:EE:FF"
+    # Unpaired / unrelated devices only -> no automatic pick.
+    none = select_soundbar_from_objects(
+        {"/org/bluez/hci1/dev_11_22_33_44_55_66": objects["/org/bluez/hci1/dev_11_22_33_44_55_66"]},
+        model="HW-K450",
+    )
+    assert none.mac is None and "Pair" in none.reason
+    # Two identical paired soundbars -> ambiguous, explicit MAC required.
+    two = dict(objects)
+    two["/org/bluez/hci1/dev_AA_BB_CC_DD_EE_00"] = {
+        "org.bluez.Device1": {
+            "Address": "AA:BB:CC:DD:EE:00",
+            "Name": "[Samsung] Soundbar HW-K450",
+            "Paired": True,
+        }
+    }
+    amb = select_soundbar_from_objects(two, model="HW-K450")
+    assert amb.mac is None and "Several" in amb.reason
+
+
+@pytest.mark.asyncio
+async def test_sendspin_auto_binding_from_discovery_payload():
+    link = SendspinLink(SendspinConfig(enabled=True, auto_detect=True))
+    assert link.enabled is False and link.bound is False
+    payload = {
+        "unique_id": "sendspin_abc123_bluetooth_connected",
+        "state_topic": "sendspin/abc123/state",
+        "command_topic": "sendspin/abc123/cmd/reconnect",
+        "device": {"connections": [["bluetooth", "AA:BB:CC:DD:EE:FF"]]},
+    }
+    parsed = link.parse_discovery(payload)
+    assert parsed == ("abc123", "sendspin/abc123/state", "sendspin/abc123/cmd")
+    assert link.bind(*parsed) is True
+    assert link.enabled is True and link.bound is True
+    assert link.player_id == "abc123"
+    assert link.state_topic == "sendspin/abc123/state"
+    assert link.command_topic("set_standby") == "sendspin/abc123/cmd/set_standby"
+    # Binding twice is a no-op.
+    assert link.bind(*parsed) is False
+
+    link2 = SendspinLink(SendspinConfig(enabled=True, auto_detect=True))
+
+    async def later():
+        await asyncio.sleep(0.01)
+        link2.bind("other", "sendspin/other/state")
+
+    task = asyncio.create_task(later())
+    assert await link2.wait_bound(0.5) is True
+    await task
+    assert link2.player_id == "other"
+
+
+@pytest.mark.asyncio
+async def test_mqtt_auto_detects_sendspin_player_for_soundbar_mac(tmp_path: Path):
+    from types import SimpleNamespace
+
+    cfg = make_config(tmp_path)
+    cfg = cfg.__class__(
+        **{
+            **{f: getattr(cfg, f) for f in cfg.__dataclass_fields__},
+            "sendspin": SendspinConfig(enabled=True, auto_detect=True),
+        }
+    )
+    fake = _FakeCommandCoordinator()
+    link = SendspinLink(cfg.sendspin)
+    service = MqttService(cfg, fake, link)  # type: ignore[arg-type]
+    client = _FakeMqttClient()
+    service._client = client
+    service._connected = True
+    await service._on_connect(client)
+    assert link.bound is False
+    assert ("homeassistant/+/sendspin_+/+/config", 1) in client.subscribed
+    # Discovery for another speaker is ignored.
+    other = {
+        "unique_id": "sendspin_other_bluetooth_connected",
+        "state_topic": "sendspin/other/state",
+        "device": {"connections": [["bluetooth", "11:22:33:44:55:66"]]},
+    }
+    await service._handle_message(
+        SimpleNamespace(
+            topic="homeassistant/binary_sensor/sendspin_other_bluetooth_connected/config",
+            payload=json.dumps(other).encode(),
+        )
+    )
+    assert link.bound is False
+    # Discovery for our soundbar MAC binds the player and subscribes to its state.
+    mine = {
+        "unique_id": "sendspin_player123_bluetooth_connected",
+        "state_topic": "sendspin/player123/state",
+        "command_topic": "sendspin/player123/cmd/reconnect",
+        "device": {"connections": [["bluetooth", "aa:bb:cc:dd:ee:ff"]]},
+    }
+    await service._handle_message(
+        SimpleNamespace(
+            topic="homeassistant/binary_sensor/sendspin_player123_bluetooth_connected/config",
+            payload=json.dumps(mine).encode(),
+        )
+    )
+    assert link.bound is True and link.player_id == "player123"
+    assert ("sendspin/player123/state", 1) in client.subscribed
+    # State updates now reach the coordinator.
+    state = {"bluetooth_connected": True, "audio_streaming": False, "rssi_dbm": -55}
+    await service._handle_message(SimpleNamespace(topic="sendspin/player123/state", payload=json.dumps(state).encode()))
+    assert any(call[0] == "on_sendspin_state" for call in fake.calls)

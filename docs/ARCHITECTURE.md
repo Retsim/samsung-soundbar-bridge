@@ -228,6 +228,8 @@ If the bar does not emit an unsolicited source frame, or only drops A2DP silentl
 
 ### 6.1 Sendspin Bluetooth Bridge
 
+The player ID is normally **auto-detected**: Sendspin BT Bridge publishes retained Home Assistant discovery configs (`<discovery_prefix>/<component>/sendspin_<player_id>_<object>/config`) whose `device.connections` contains the soundbar Bluetooth MAC and whose `state_topic` is `sendspin/<player_id>/state`. On connect the MQTT service watches `homeassistant/+/sendspin_+/+/config`, matches the MAC, extracts `player_id`, binds the `SendspinLink` and subscribes to its state topic. No `player_id` is required in config unless you disable auto-detection or run without MQTT discovery.
+
 | Direction | Topic | Payload |
 |---|---|---|
 | bridge → here | `sendspin/<player_id>/state` | JSON: `enabled`, `bluetooth_connected`, `audio_streaming`, `standby`/`bt_standby`, `reconnecting`, `rssi_dbm`, `health_state`, `last_error` |
@@ -265,6 +267,13 @@ Commands used: `players/cmd/pause`, `players/cmd/stop`, `players/cmd/play` (resu
 - The driver closes the RFCOMM socket in its read-loop `finally` so a retry always creates a fresh socket.
 - The service does not start `bluetoothd`, does not reset adapters, does not call `hciconfig`/`rfkill`, and only opens an RFCOMM client socket to the configured MAC.
 - Host BlueZ owns pairing/ACL/A2DP. Sendspin bridge owns A2DP connect/disconnect. If both services run on the same host and adapter, use only one A2DP manager (the bridge); this service never opens A2DP itself.
+
+### 6.4 Zero-config discovery and credentials
+
+- **MQTT broker**: default `127.0.0.1:1883` with host networking in Compose. Anonymous if the broker allows it; otherwise put `[mqtt] username/password` in `config.toml`. MQTT authentication protects both the HA control topics and the Sendspin topics; there is no separate Sendspin token.
+- **Soundbar MAC**: auto-detected at startup from paired `org.bluez.Device1` objects via host D-Bus (`discovery.py`); explicit `[bluetooth] mac` wins and is required if several paired soundbars match.
+- **Sendspin player**: auto-detected over MQTT discovery as above; if none is found, SPP control still works and A2DP readiness confirmation is skipped.
+- **Music Assistant**: optional and disabled by default; no token is mandatory. When disabled, the HA automation example pauses `media_player.soundbar` on external source/power-off. Enabling the optional API requires a long-lived MA token in `config.toml` (no MA environment variable can provide this for an external container).
 
 ## 8. Known gaps / next engineering steps
 

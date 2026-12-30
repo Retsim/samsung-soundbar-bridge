@@ -120,7 +120,6 @@ enabled = false
 @pytest.mark.parametrize(
     "patch, message",
     [
-        ('mac = ""', "bluetooth.mac"),
         ('mac = "not-a-mac"', "invalid bluetooth.mac"),
         ("spp_channels = []", "spp_channels"),
         ("spp_channels = [0, 31]", "invalid RFCOMM channel"),
@@ -146,6 +145,63 @@ enabled = false
         text = text.replace('sources = ["din", "a2dp"]', patch)
     with pytest.raises(ConfigError, match=message):
         load_config(_write(tmp_path, text), env={})
+
+
+def test_empty_mac_is_valid_with_auto_detect_and_sendspin_auto(tmp_path: Path):
+    path = _write(
+        tmp_path,
+        """
+[app]
+node_id = "soundbar"
+[bluetooth]
+mac = ""
+[sendspin]
+enabled = true
+""",
+    )
+    cfg = load_config(path, env={})
+    assert cfg.bluetooth.mac == "" and cfg.bluetooth.auto_detect is True
+    assert cfg.sendspin.enabled is True and cfg.sendspin.player_id == "" and cfg.sendspin.auto_detect is True
+    assert cfg.mqtt.host == "127.0.0.1"
+    assert cfg.music_assistant.enabled is False
+
+
+def test_empty_mac_rejected_only_when_auto_detect_disabled(tmp_path: Path):
+    path = _write(
+        tmp_path,
+        """
+[bluetooth]
+mac = ""
+auto_detect = false
+[sendspin]
+enabled = false
+""",
+    )
+    with pytest.raises(ConfigError, match="bluetooth.mac is required"):
+        load_config(path, env={})
+
+
+def test_missing_config_allowed_for_zero_config_runtime(tmp_path: Path):
+    cfg = load_config(tmp_path / "missing.toml", env={}, allow_missing=True)
+    assert cfg.app.node_id == "soundbar"
+    assert cfg.bluetooth.auto_detect is True
+    assert cfg.sendspin.auto_detect is True
+    assert cfg.music_assistant.enabled is False
+
+
+def test_sendspin_auto_detect_disabled_requires_topics(tmp_path: Path):
+    path = _write(
+        tmp_path,
+        """
+[bluetooth]
+mac = "AA:BB:CC:DD:EE:FF"
+[sendspin]
+enabled = true
+auto_detect = false
+""",
+    )
+    with pytest.raises(ConfigError, match="sendspin.auto_detect=false"):
+        load_config(path, env={})
 
 
 def test_validation_errors(tmp_path: Path):

@@ -52,13 +52,15 @@ def _discovery_topic(config: Config, component: str, object_id: str) -> str:
 
 
 def build_device(config: Config) -> dict[str, Any]:
-    return {
+    device: dict[str, Any] = {
         "identifiers": [f"samsung_soundbar_{config.app.node_id}"],
-        "connections": [["bluetooth", config.bluetooth.mac]],
         "name": config.app.name,
         "manufacturer": "Samsung",
         "model": config.app.model,
     }
+    if config.bluetooth.mac:
+        device["connections"] = [["bluetooth", config.bluetooth.mac]]
+    return device
 
 
 def build_discovery_payloads(config: Config, sendspin: SendspinLink | None = None) -> list[tuple[str, dict[str, Any]]]:
@@ -408,6 +410,7 @@ class MqttService:
         self._latest_state: dict[str, Any] = coordinator.snapshot.as_dict(config.soundbar.sources)
         self._command_tasks: set[asyncio.Task[Any]] = set()
         self._connected = False
+        self._sendspin_state_subscribed: str | None = None
 
     @property
     def connected(self) -> bool:
@@ -445,6 +448,7 @@ class MqttService:
             self._task = None
         self._client = None
         self._connected = False
+        self._sendspin_state_subscribed = None
 
     # -- state publishing --------------------------------------------------
 
@@ -538,9 +542,66 @@ class MqttService:
         logger.info("Published %d Home Assistant discovery payloads", len(discovery))
         await self.publish_state()
         await client.subscribe(f"{cfg.mqtt.topic_prefix}/cmd/+", qos=1)
-        if self.sendspin.enabled:
-            await client.subscribe(self.sendspin.state_topic, qos=1)
-            logger.info("Subscribed to Sendspin bridge state %s", self.sendspin.state_topic)
+        await self._ensure_sendspin_subscription(client)
+        if not self.sendspin.bound and self.sendspin.config.enabled and self.sendspin.config.auto_detect:
+            # Sendspin Bluetooth Bridge publishes retained HA discovery configs
+            # containing state_topic=sendspin/<player_id>/state and the device's
+            # Bluetooth MAC.  Watch them once to bind the player automatically.
+            pattern = f"{cfg.mqtt.discovery_prefix}/+/sendspin_+/+/config"
+            await client.subscribe(pattern, qos=1)
+            logger.info("Waiting for Sendspin Bluetooth Bridge discovery on %s", pattern)
+
+    async def _ensure_sendspin_subscription(self, client: Any) -> None:
+        if not (self.sendspin.config.enabled and self.sendspin.bound):
+            return
+        if self._sendspin_state_subscribed == self.sendspin.state_topic:
+            return
+        previous = self._sendspin_state_subscribed
+        await client.subscribe(self.sendspin.state_topic, qos=1)
+        self._sendspin_state_subscribed = self.sendspin.state_topic
+        if previous and previous != self.sendspin.state_topic:
+            with contextlib.suppress(Exception):
+                await client.unsubscribe(previous)
+        logger.info("Subscribed to Sendspin bridge state %s", self.sendspin.state_topic)
+
+    def _is_sendspin_discovery_topic(self, topic: str) -> bool:
+        prefix = f"{self.config.mqtt.discovery_prefix}/"
+        return topic.startswith(prefix) and topic.endswith("/config") and "/sendspin_" in topic
+
+    async def _handle_sendspin_discovery(self, payload: bytes | str) -> None:
+        try:
+            raw = payload.decode("utf-8", errors="replace") if isinstance(payload, (bytes, bytearray)) else str(payload)
+            data = json.loads(raw)
+        except (ValueError, TypeError):
+            return
+        if not isinstance(data, dict):
+            return
+        device = data.get("device") if isinstance(data.get("device"), dict) else {}
+        connections = device.get("connections") if isinstance(device.get("connections"), list) else []
+        mac = self.config.bluetooth.mac.upper()
+        if not mac:
+            return
+        matches = False
+        for connection in connections:
+            if (
+                isinstance(connection, (list, tuple))
+                and len(connection) == 2
+                and str(connection[0]).lower() == "bluetooth"
+                and str(connection[1]).upper() == mac
+            ):
+                matches = True
+                break
+        if not matches:
+            return
+        parsed = SendspinLink.parse_discovery(data)
+        if parsed is None:
+            return
+        player_id, state_topic, command_prefix = parsed
+        if self.sendspin.bind(player_id, state_topic, command_prefix):
+            logger.info("Auto-detected Sendspin player %r for soundbar %s", player_id, mac)
+        client = self._client
+        if client is not None and self._connected:
+            await self._ensure_sendspin_subscription(client)
 
     async def _handle_message(self, message: Any) -> None:
         topic = str(message.topic)
@@ -549,6 +610,9 @@ class MqttService:
             action = topic[len(cmd_prefix) :]
             payload = _parse_payload(message.payload)
             self._spawn_command(action, payload)
+            return
+        if self._is_sendspin_discovery_topic(topic):
+            await self._handle_sendspin_discovery(message.payload)
             return
         if self.sendspin.enabled and topic == self.sendspin.state_topic:
             state = self.sendspin.handle_state_payload(message.payload)
