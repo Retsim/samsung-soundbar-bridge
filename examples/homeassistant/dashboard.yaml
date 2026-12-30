@@ -1,0 +1,97 @@
+# Example Lovelace card block (paste into a manual card or a dashboard view).
+# Entity IDs assume app.name = "Soundbar Salon"; rename if you changed it.
+
+type: vertical-stack
+cards:
+  - type: media-control
+    entity: media_player.soundbar
+
+  - type: entities
+    title: Soundbar
+    show_header_toggle: false
+    entities:
+      - entity: select.soundbar_source
+        name: Source
+      - entity: switch.soundbar_mute
+        name: Mute
+      - entity: sensor.soundbar_state
+        name: State
+      - entity: binary_sensor.soundbar_bluetooth
+        name: Bluetooth control link
+      - entity: binary_sensor.soundbar_streaming
+        name: Audio streaming
+      - entity: sensor.soundbar_volume
+        name: Soundbar volume (reported)
+      - entity: sensor.soundbar_stop_reason
+        name: Stop / disconnect reason
+      - entity: sensor.soundbar_rssi
+        name: RSSI
+
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: button
+        name: Prepare Bluetooth
+        icon: mdi:bluetooth-connect
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_prepare_bluetooth
+      - type: button
+        name: Start music (MA)
+        icon: mdi:play
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_start_music
+      - type: button
+        name: Return to TV (D.IN)
+        icon: mdi:television
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_return_to_tv
+      - type: button
+        name: Power off
+        icon: mdi:power
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_power_off
+      - type: button
+        name: Volume +
+        icon: mdi:volume-plus
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_volume_up
+      - type: button
+        name: Volume −
+        icon: mdi:volume-minus
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_volume_down
+      - type: button
+        name: Reconnect
+        icon: mdi:bluetooth-refresh
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_reconnect
+      - type: button
+        name: Refresh state
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.soundbar_refresh

@@ -1,0 +1,3321 @@
+{
+  "schema_version": "1.0",
+  "title": "Samsung Audio Remote — catalogue de commandes SPP (HW-K450)",
+  "language": "fr",
+  "generated": "2026-12-30",
+  "scope": "Analyse statique des APK com.samsung.samsungband 1.3.7 et 1.5.16. Aucune capture Bluetooth ni test sur barre réelle.",
+  "evidence": {
+    "apk_1_3_7": {
+      "sha256": "6efcde278f762eedb8bd8add544ced6b0f599de42b50f5427ef53fc40a3e0114",
+      "md5": "9f6a886934f07a7b6cd5893e0d56c27e",
+      "size_bytes": 20980600,
+      "versionName": "1.3.7",
+      "versionCode": 7,
+      "minSdk": 11,
+      "targetSdk": 19,
+      "source": "APKPure (miroir de l’APK APKMirror)"
+    },
+    "apk_1_5_16": {
+      "sha256": "3009f6a78a7e0faf2d622761a5ab2c7309f99aa5397ae1af825511999584032f",
+      "md5": "bc76fc0b34a6d6de8269bc69d0d956f9",
+      "size_bytes": 20444484,
+      "versionName": "1.5.16",
+      "versionCode": 1516,
+      "minSdk": 14,
+      "targetSdk": 26,
+      "source": "APKPure (miroir de l’APK APKMirror)"
+    },
+    "signer": {
+      "dn": "CN=SRCNJ, OU=Samsung, O=Samsung, L=Nanjing, ST=Jiangsu, C=CN",
+      "sha256": "c5875f022f8f60f2b445907176f54f46fba9f1e67e7f6af31683da1815b9f56c",
+      "sha1": "2ed07f2bbeac69f4b399908559bb9e8b04fb0f88",
+      "verified_with": "apksigner (Android build-tools 35.0.0) : v1 et v2 (1.5.16), v1 seule (1.3.7)"
+    },
+    "decompiler": "JADX 1.5.7",
+    "main_sources": {
+      "1.5.16": [
+        "controller/b/e.java (table des 151 commandes)",
+        "controller/io/h.java (réception)",
+        "controller/io/i.java (émission)",
+        "controller/io/g.java",
+        "a/b/c.java (SPP)",
+        "a/b/d.java (réponses)",
+        "a/b/b.java (BluetoothManager)",
+        "controller/io/b.java (A2DP)",
+        "controller/mylist/o.java (sélecteur de source)",
+        "controller/b/a.java (télécommande soundbar)",
+        "controller/b/b.java (télécommande SAT/GIGA)",
+        "controller/InitApplication.java",
+        "controller/SettingActivity.java"
+      ],
+      "1.3.7": [
+        "controller/b/ah.java (même table, noms de constantes différents)",
+        "a/b/b.java, a/b/c.java (SPP)",
+        "a/b/d.java (réponses)",
+        "controller/mylist/be.java (même mapping de sources, sans 64)"
+      ]
+    }
+  },
+  "k450_usage_legend": {
+    "path_used": "Commande appelée par un chemin UI accessible à la soundbar (sélecteur de source, télécommande, popup volume, réglages). L'effet matériel exact reste à confirmer sur la HW-K450.",
+    "declared_not_exposed_soundbar": "Présente dans la table et mappée à la télécommande SAT/GIGA, absente de l'interface soundbar ; support HW-K450 non démontré.",
+    "giga_or_party": "Fonctionnalité GIGA / party / tuner / CD, hors interface soundbar.",
+    "declared_unused": "Présente dans la table mais aucun appel UI direct trouvé.",
+    "referenced_in_ui_other_or_generic": "Référencée dans l'UI générique (souvent GIGA/party ou télécommande multi-modèles), pertinence soundbar non démontrée.",
+    "declared_unused_or_unverified": "Déclarée dans la table, aucun appel UI trouvé ; sémantique ou support non vérifié."
+  },
+  "k450_support_confidence_legend": {
+    "high": "Trame et chemin UI soundbar démontrés par le code ; effet matériel à confirmer sur la barre.",
+    "low": "Support HW-K450 non démontré (autre famille, autre UI, commande non appelée).",
+    "medium": "Chemin UI présent mais sémantique matérielle partiellement inférée (ex. POWER, MUTE)."
+  },
+  "confidence_levels": {
+    "high": "Octets/parseurs lus directement dans le code décompilé, sans ambiguïté de contrôle de flux.",
+    "medium": "Octets présents dans la table mais sémantique déduite du nom, du contexte d'appel ou d'un encodage dynamique.",
+    "low": "Commande déclarée mais jamais appelée dans l'UI, ou effet matériel non démontré."
+  },
+  "transport": {
+    "type": "Bluetooth Classic — RFCOMM/SPP (profil série), pas de BLE/GATT",
+    "uuid": "00001101-0000-1000-8000-00805f9b34fb",
+    "socket": "BluetoothDevice.createInsecureRfcommSocketToServiceRecord(UUID)",
+    "fallbacks": [
+      "createInsecureRfcommSocket(1)",
+      "createInsecureRfcommSocket(2)"
+    ],
+    "pairing": "Bond Android classique (createBond / removeBond par réflexion) ; aucun PIN/code applicatif dans l’APK.",
+    "app_layer_security": "Aucun chiffrement/authentification applicatif trouvé dans les trames SPP.",
+    "audio_profile": "A2DP standard (android.bluetooth.BluetoothA2dp, méthodes cachées connect/disconnect par réflexion) — canal séparé du SPP.",
+    "concurrency": "SPP et A2DP sont ouverts simultanément vers la même adresse Bluetooth (comportement démontré par le code de l’app)."
+  },
+  "frame_format": {
+    "request": "FF | GG | LL | OO | DATA[LL-1]",
+    "fields": {
+      "FF": "octet de synchronisation (255)",
+      "GG": "groupe/famille de commande",
+      "LL": "longueur : nombre d’octets qui suivent LL (OO + paramètres) dans les trames normales",
+      "OO": "opcode de commande",
+      "DATA": "paramètres, souvent 1 à N octets"
+    },
+    "response": "FF | GG | LL | OO | DATA… ; le récepteur lit jusqu’au prochain FF, consomme GG LL OO, puis choisit le parseur sur le couple (GG, OO). LL n’est pas utilisé pour délimiter la trame. Le sous-parseur lit ensuite un nombre fixe d’octets ou un nombre déduit de LL.",
+    "checksum": "Pas de CRC/XOR sur les commandes normales. XOR sur [LL, OO, DATA…] uniquement dans les builders ACK et REQUEST_TITLE (et un chemin générique si OO ∈ 0x40..0x46, inutilisé par la table).",
+    "example_source": "FF 0B 02 67 01  → groupe 0x0B, longueur 2, opcode 0x67, paramètre 0x01 (D.IN)",
+    "example_volume": "FF 0B 03 7F 01 01  → volume +1 (paramètre 01, sens 01)"
+  },
+  "source_ids": [
+    {
+      "id": 0,
+      "label_app": "AUX",
+      "k450_note": "Alias/ancienne valeur de réponse ; le sélecteur envoie 19 pour AUX.",
+      "picker_sends": false
+    },
+    {
+      "id": 1,
+      "label_app": "D.in",
+      "k450_note": "D.IN / optique. Envoyé par le sélecteur de sources (FF 0B 02 67 01).",
+      "picker_sends": true
+    },
+    {
+      "id": 2,
+      "label_app": "CD",
+      "k450_note": "CD (GIGA) ; pas dans la liste des sources soundbar.",
+      "picker_sends": true
+    },
+    {
+      "id": 3,
+      "label_app": "USB",
+      "k450_note": "USB (soundbar) ; envoyé par le sélecteur.",
+      "picker_sends": true
+    },
+    {
+      "id": 4,
+      "label_app": "HDMI",
+      "k450_note": "HDMI ; affiché pour HW-K450 (G() vrai) ; envoyé par le sélecteur.",
+      "picker_sends": true
+    },
+    {
+      "id": 6,
+      "label_app": "Mobile",
+      "k450_note": "Audio Bluetooth A2DP (« Mobile » dans l'app) ; envoyé par le sélecteur.",
+      "picker_sends": true
+    },
+    {
+      "id": 7,
+      "label_app": "TV SoundConnect",
+      "k450_note": "SoundConnect ; masqué pour HW-K450 (H() faux) ; envoyé pour les modèles plus récents.",
+      "picker_sends": true
+    },
+    {
+      "id": 10,
+      "label_app": "D.in",
+      "k450_note": "Alias D.in présent dans le parseur de réponse ; jamais envoyé par le sélecteur.",
+      "picker_sends": false
+    },
+    {
+      "id": 17,
+      "label_app": "AUX2",
+      "k450_note": "Deuxième entrée AUX (GIGA avec 2 AUX) ; pas pour HW-K450.",
+      "picker_sends": true
+    },
+    {
+      "id": 18,
+      "label_app": "Tuner",
+      "k450_note": "Tuner radio ; hors soundbar.",
+      "picker_sends": true
+    },
+    {
+      "id": 19,
+      "label_app": "AUX / AUX1",
+      "k450_note": "AUX ; valeur envoyée par le sélecteur pour AUX/AUX1. Le parseur la renvoie en « AUX » ou « AUX1 » selon le nombre d'entrées AUX.",
+      "picker_sends": true
+    },
+    {
+      "id": 49,
+      "label_app": "USB1",
+      "k450_note": "USB1 (GIGA) ; pas dans la liste soundbar.",
+      "picker_sends": true
+    },
+    {
+      "id": 50,
+      "label_app": "USB2",
+      "k450_note": "USB2 (GIGA) ; pas dans la liste soundbar.",
+      "picker_sends": true
+    },
+    {
+      "id": 64,
+      "label_app": "Bluetooth",
+      "k450_note": "Ajouté en 1.5.16 (absent de 1.3.7) ; masqué pour HW-J/HW-K (H() faux).",
+      "picker_sends": true
+    }
+  ],
+  "command_groups": {
+    "0x06": "Effets football / party (GIGA)",
+    "0x07": "TV SoundConnect (réponses)",
+    "0x08": "Système, application, alimentation Bluetooth, mute ampli",
+    "0x09": "DJ, tempo, Beat Waving, instruments",
+    "0x0A": "Effets audio, EQ, GIGA Sound, modes sonores",
+    "0x0B": "Télécommande : lecture, source, alimentation, volume, mute, fichiers",
+    "0x0C": "Tuner",
+    "0x0D": "Bibliothèque média (Mobile/CD/USB), lecture et métadonnées"
+  },
+  "k450_model_detection": {
+    "mechanism": "La barre répond au SYSTEM_INFO avec Product=1 et un ModelName. InitApplication.v() retourne vrai si Product=1. Pour un ModelName contenant « HW-K » : H()=false (pas de Bluetooth/TV SoundConnect en tête de liste), G()=true pour HW-K450 (seuls J430/J370/J350/J250/K360/M360/N300/N360 sont exclus), donc HDMI est proposé.",
+    "k450_source_list_code": [
+      "D.in",
+      "AUX",
+      "Mobile",
+      "USB",
+      "HDMI"
+    ],
+    "uncertainty": "Déduit du code ; la réponse réelle de la HW-K450 (ModelName exact, flags) n'a pas été capturée."
+  },
+  "k450_assessment": {
+    "direct_source_selection": "Démontré par le code : REQUEST_SWITCH_SOURCE(1) envoie FF 0B 02 67 01 pour D.IN, sans dépendre de la source audio active.",
+    "bluetooth_source_selection": "Démontré par le code : REQUEST_SWITCH_SOURCE(6) envoie FF 0B 02 67 06 (« Mobile »).",
+    "absolute_volume_set": "Non trouvé dans l’application. Seuls +1/-1, mute toggle et lecture du volume existent. Une commande absolue hypothétique (FF 0B 02 7F xx) n’est pas validée.",
+    "bass_level": "Aucun réglage de niveau de basses trouvé. WOOFER (toggle) existe mais n’est utilisé que par la télécommande SAT/GIGA ; support HW-K450 non démontré.",
+    "sound_modes": "GIGA_TOGGLE, FOOTBALL, EQ : fonctionnalités GIGA/party. SOUND_MODE, SURROUND_MODE, NIGHT_MODE, WOOFER : table + télécommande SAT, pas l’UI soundbar.",
+    "power_on": "Aucune commande d’allumage explicite. POWER (FF 0B 02 20 01) est utilisée comme demande de mise hors tension avec confirmation.",
+    "compatibility_other_models": "La même table est présente dans 1.3.7 et 1.5.16. La 1.5.16 ajoute la source 64 « Bluetooth » et des règles de modèles plus récents (HW-M/N/R/Q…). Les soundbars HW-J/HW-K partagent le même chemin ; les modèles plus récents ne sont pas garantis."
+  },
+  "responses": [
+    {
+      "id": "HEADER_RESPONSE",
+      "match_group": null,
+      "match_opcode": null,
+      "payload": "—",
+      "app_effect": "Type par défaut tant qu'aucun en-tête connu n'est reconnu.",
+      "source": "a/b/d.java:56-60"
+    },
+    {
+      "id": "TX_SONG",
+      "match_group": 13,
+      "match_opcode": 1,
+      "payload": "flag u8 puis structure variable (0: total; 1: morceau; 4: page de liste; 5: absence; 6: liste changée; 7: mode; 8: morceau désactivé). Chaînes : préfixe 00/03 = ASCII/UTF-8, 01 FF FE = UTF-16LE, 01 FE FF = UTF-16BE, 02 = UTF-16BE. Entiers multi-octets en LE dans ce parseur.",
+      "app_effect": "Liste des morceaux USB/CD/Mobile.",
+      "source": "controller/io/j.java"
+    },
+    {
+      "id": "NEED_UPDATE",
+      "match_group": 13,
+      "match_opcode": 0,
+      "payload": "2 octets lus puis ignorés",
+      "app_effect": "Intent NEED_UPDATE (extras non renseignés dans ce parseur).",
+      "source": "controller/io/c.java"
+    },
+    {
+      "id": "SWITCH_SOURCE_COMMAND_RESPONSE",
+      "match_group": 11,
+      "match_opcode": 103,
+      "payload": "sourceType u8, [sourceExtra u8 si l'octet L/type de l'en-tête vaut 03 ; 1 = AM pour le tuner]",
+      "app_effect": "Met à jour la source courante (D.IN=01, Mobile=06…), déclenche la connexion A2DP si Mobile.",
+      "source": "a/b/d.java:390-430"
+    },
+    {
+      "id": "FILE_SEARCH_DONE_RESPONSE",
+      "match_group": 13,
+      "match_opcode": 6,
+      "payload": "source u8 (2=CD, 3=USB, 49=USB1, 50=USB2)",
+      "app_effect": "Fin de recherche de fichiers.",
+      "source": "a/b/d.java:431-462"
+    },
+    {
+      "id": "REQUEST_TRACK_TOTAL_NUMBER_RESPONSE",
+      "match_group": 13,
+      "match_opcode": 3,
+      "payload": "audioType u8, total u16 LE",
+      "app_effect": "Nombre total de morceaux.",
+      "source": "a/b/d.java:463-492"
+    },
+    {
+      "id": "REQUEST_CUR_TRACK_RESPONSE",
+      "match_group": 13,
+      "match_opcode": 5,
+      "payload": "flag u8 ; si 1 : index u16 LE, folderLen u16 LE, titleLen u16 LE, folderAddr u8[4], folder[str], title[str] ; si 0 : currentTrack u8",
+      "app_effect": "Morceau courant et métadonnées.",
+      "source": "a/b/d.java:493-545"
+    },
+    {
+      "id": "CURRENT_TUNER_STATUS_RESPONSE",
+      "match_group": 12,
+      "match_opcode": 0,
+      "payload": "octet ignoré, freq u16 BE, isFM u8, isMono u8, isManual u8",
+      "app_effect": "État complet du tuner.",
+      "source": "a/b/d.java:546-578"
+    },
+    {
+      "id": "PRESET_VALUE_RESPONSE",
+      "match_group": 12,
+      "match_opcode": 2,
+      "payload": "flag u8 (doit valoir 1), 15 x u16 LE",
+      "app_effect": "Fréquences des 15 présélections.",
+      "source": "a/b/d.java:579-610"
+    },
+    {
+      "id": "REQUEST_CUR_FREQ_RESPONSE",
+      "match_group": 12,
+      "match_opcode": 1,
+      "payload": "octet ignoré, freq u16 LE, presetIndex u8",
+      "app_effect": "Fréquence courante.",
+      "source": "a/b/d.java:611-640"
+    },
+    {
+      "id": "CURRENT_MO_ST_RESPONSE",
+      "match_group": 12,
+      "match_opcode": 3,
+      "payload": "octet ignoré, mode u8",
+      "app_effect": "Mode mono/stéréo.",
+      "source": "a/b/d.java:641-665"
+    },
+    {
+      "id": "TUNER_FREQ_TUNING_RESPONSE",
+      "match_group": 12,
+      "match_opcode": 4,
+      "payload": "octet ignoré, freqLong u8",
+      "app_effect": "Accord court/long.",
+      "source": "a/b/d.java:666-694"
+    },
+    {
+      "id": "CURRENT_TUNER_MODE_MANUAL_PRESET_RESPONSE",
+      "match_group": 12,
+      "match_opcode": 5,
+      "payload": "octet ignoré, mode u8 (0=manuel, 1=présélection)",
+      "app_effect": "Mode du tuner.",
+      "source": "a/b/d.java:695-725"
+    },
+    {
+      "id": "TEMPO_VALUE_RESPONSE",
+      "match_group": 9,
+      "match_opcode": 154,
+      "payload": "3 octets (le premier doit valoir 0 ou 1)",
+      "app_effect": "Valeurs de tempo.",
+      "source": "a/b/d.java:726-759"
+    },
+    {
+      "id": "NON_STOP_RELAY_RESPONSE",
+      "match_group": 9,
+      "match_opcode": 155,
+      "payload": "flag u8 (0/1), valeur u8",
+      "app_effect": "Mode Non-Stop Relay.",
+      "source": "a/b/d.java:62-88"
+    },
+    {
+      "id": "NOW_PLAYING_TIME",
+      "match_group": 13,
+      "match_opcode": 130,
+      "payload": "total [h,m,s] (3 u8), courant [h,m,s] (3 u8)",
+      "app_effect": "Durée totale et position (calcul en ms).",
+      "source": "a/b/d.java:760-792"
+    },
+    {
+      "id": "QUEUE_MODE_PlAY_PRE_OR_NEXT",
+      "match_group": 13,
+      "match_opcode": 21,
+      "payload": "octet ignoré, mode u8",
+      "app_effect": "File de lecture / morceau suivant-précédent.",
+      "source": "a/b/d.java:793-821"
+    },
+    {
+      "id": "NOW_PLAYING_MODE",
+      "match_group": 13,
+      "match_opcode": 132,
+      "payload": "octet ignoré, playMode u8, repeatRaw u8",
+      "app_effect": "Mode de lecture (playMode % 15) et type de répétition.",
+      "source": "a/b/d.java:822-861"
+    },
+    {
+      "id": "CUR_REPEAT_RESPONSE",
+      "match_group": 11,
+      "match_opcode": 25,
+      "payload": "repeatRaw u8",
+      "app_effect": "Type de répétition : 1→1, 3→2, 4→4, 9→3, autres→0.",
+      "source": "a/b/d.java:862-902"
+    },
+    {
+      "id": "CUR_PLAY_STATUS_RESPONSE",
+      "match_group": 13,
+      "match_opcode": 131,
+      "payload": "octet ignoré, status u8",
+      "app_effect": "isPlaying = ((status>>5)&3)==1 ; discStatus=(status>>2)&7.",
+      "source": "a/b/d.java:903-935"
+    },
+    {
+      "id": "PLAYBACK_STATUS_RESPONSE",
+      "match_group": 13,
+      "match_opcode": 133,
+      "payload": "octet ignoré, playStatus u8",
+      "app_effect": "Statut de lecture générique.",
+      "source": "a/b/d.java:936-956"
+    },
+    {
+      "id": "AUDIO_EFFECT",
+      "match_group": 10,
+      "match_opcode": 218,
+      "payload": "eqMode u8, gigaSound u8, djEffect1 u8, djEffect2 u8, football u8, 5 x bande EQ u8 (valeur = octet - 6). djEffect1: mode = bits 0-2, valeur = (u8>>3)-15 ; idem djEffect2 (panning).",
+      "app_effect": "État sonore complet (EQ, GIGA, DJ, football).",
+      "source": "a/b/d.java:89-132"
+    },
+    {
+      "id": "CUR_VOLUME_RESPONSE",
+      "match_group": 11,
+      "match_opcode": 127,
+      "payload": "octet ignoré, niveau courant u8, niveau total u8",
+      "app_effect": "Volume courant et maximum.",
+      "source": "a/b/d.java:957-990"
+    },
+    {
+      "id": "CUR_MUTE_RESPONSE",
+      "match_group": 11,
+      "match_opcode": 116,
+      "payload": "octet ignoré, mute u8 (0/1)",
+      "app_effect": "État mute.",
+      "source": "a/b/d.java:991-1018"
+    },
+    {
+      "id": "BEAT_WAVING_MODE",
+      "match_group": 9,
+      "match_opcode": 143,
+      "payload": "flag u8 (doit valoir 0), mode u8",
+      "app_effect": "Mode Beat Waving.",
+      "source": "a/b/d.java:133-157"
+    },
+    {
+      "id": "SYSTEM_INFO_RESPONSE",
+      "match_group": 8,
+      "match_opcode": 100,
+      "payload": "3 octets ignorés, product u8 ; si product=0 : moduleId u8, flags u8 (incrément de volume, step FM/AM, nb USB, nb AUX, etc.), buyerCode u8, MPEC u16 BE ; si product=1 : ModelName (L-5 octets, arrêt sur 0x7C '|')",
+      "app_effect": "Product=1 + ModelName HW-K… identifie la soundbar ; pilote les choix d'UI.",
+      "source": "a/b/d.java:158-220"
+    },
+    {
+      "id": "CUR_BT_POWER_MODE_RESPONSE",
+      "match_group": 8,
+      "match_opcode": 157,
+      "payload": "octet ignoré, mode u8 (1=on)",
+      "app_effect": "État de l'alimentation Bluetooth.",
+      "source": "a/b/d.java:221-243"
+    },
+    {
+      "id": "CUR_GET_CONNECTION_STATE",
+      "match_group": 8,
+      "match_opcode": 1,
+      "payload": "1 octet ; si 00 → SET_POWER_OFF",
+      "app_effect": "La barre signale sa mise hors tension / fin de session.",
+      "source": "a/b/d.java:1019-1044"
+    },
+    {
+      "id": "TVSC_INFO_RESPONSE",
+      "match_group": 7,
+      "match_opcode": 7,
+      "payload": "param1 u8 ; 220 (0xDC) = status (u8 : 2,4,6,32,64,128 → états) ; 221 (0xDD) = nom (L-2 octets)",
+      "app_effect": "État TV SoundConnect.",
+      "source": "a/b/d.java:244-310"
+    },
+    {
+      "id": "TONE_EQ_VALUE",
+      "match_group": 10,
+      "match_opcode": 115,
+      "payload": "type u8 ; si 1 : bande u8, niveau u8-6 ; si 2 : freqBand u8, freqValue u8",
+      "app_effect": "Valeur d'une bande d'EQ ou de tonalité.",
+      "source": "a/b/d.java:311-350"
+    },
+    {
+      "id": "PLAYBACK_NEXT",
+      "match_group": 11,
+      "match_opcode": 5,
+      "payload": "1 octet (doit valoir 0)",
+      "app_effect": "Acquittement piste suivante.",
+      "source": "a/b/d.java:1045-1066"
+    },
+    {
+      "id": "PLAYBACK_PREVIOUS",
+      "match_group": 11,
+      "match_opcode": 6,
+      "payload": "1 octet (doit valoir 0)",
+      "app_effect": "Acquittement piste précédente.",
+      "source": "a/b/d.java:1067-1092"
+    }
+  ],
+  "all_commands": [
+    {
+      "id": "APP_START",
+      "ordinal": 0,
+      "field_1516": "e.a",
+      "group": 8,
+      "opcode": 1,
+      "frame": "FF 08 02 01 01",
+      "parameters": [],
+      "summary_fr": "App Start",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "SYSTEM_INFO_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/MainActivity.java:310"
+      ],
+      "notes": [
+        "Envoyé à l'ouverture de MainActivity si les informations système ne sont pas encore chargées.",
+        "Déclenche la réponse SYSTEM_INFO (Product=0 pour GIGA, Product=1 pour soundbar avec ModelName)."
+      ]
+    },
+    {
+      "id": "APP_END",
+      "ordinal": 1,
+      "field_1516": "e.b",
+      "group": 8,
+      "opcode": 1,
+      "frame": "FF 08 02 01 00",
+      "parameters": [],
+      "summary_fr": "App End",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "notes": [
+        "Aucun appel UI trouvé dans 1.5.16.",
+        "Même en-tête (08/01) que la notification de mise hors tension interprétée par CUR_GET_CONNECTION_STATE lorsqu'elle porte le payload 00."
+      ]
+    },
+    {
+      "id": "SWITCH_TUNER_FM",
+      "ordinal": 2,
+      "field_1516": "e.c",
+      "group": 11,
+      "opcode": 103,
+      "frame": "FF 0B 03 67 12 00",
+      "parameters": [],
+      "summary_fr": "Switch Tuner Fm",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "SWITCH_TUNER_AM",
+      "ordinal": 3,
+      "field_1516": "e.d",
+      "group": 11,
+      "opcode": 103,
+      "frame": "FF 0B 03 67 12 01",
+      "parameters": [],
+      "summary_fr": "Switch Tuner Am",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQUEST_SWITCH_SOURCE",
+      "ordinal": 4,
+      "field_1516": "e.e",
+      "group": 11,
+      "opcode": 103,
+      "frame": [
+        "FF 0B 02 67 <source>",
+        "FF 0B 03 67 <source> <extra>"
+      ],
+      "parameters": [
+        {
+          "name": "source",
+          "type": "u8",
+          "ref": "source_ids"
+        },
+        {
+          "name": "extra",
+          "type": "u8",
+          "optional": true,
+          "note": "0 en pratique pour D.IN/Mobile ; utilisé pour le tuner (0=FM, 1=AM)"
+        }
+      ],
+      "summary_fr": "Bascule directe la barre vers une source (identifiant numérique).",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "SWITCH_SOURCE_COMMAND_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/o.java:565-567",
+        "controller/mylist/o.java:442-482 (mapping source)"
+      ],
+      "notes": [
+        "D.IN = source 0x01 ; Mobile (BT/A2DP) = 0x06 ; HDMI = 0x04 ; AUX = 0x13 ; USB = 0x03.",
+        "L'app envoie la forme à 1 argument hors tuner ; la forme à 2 arguments sert au tuner (extra 0=FM, 1=AM).",
+        "La réponse est diffusée en interne et met à jour la source courante."
+      ]
+    },
+    {
+      "id": "REQUEST_TRACK_LIST_INFO",
+      "ordinal": 5,
+      "field_1516": "e.f",
+      "group": 13,
+      "opcode": 1,
+      "frame": "FF 0D 02 01 <audioType>",
+      "parameters": [
+        {
+          "name": "audioType",
+          "type": "u8",
+          "values": {
+            "1": "Mobile",
+            "2": "CD",
+            "3": "USB",
+            "49": "USB1",
+            "50": "USB2"
+          }
+        }
+      ],
+      "summary_fr": "Demande la liste des morceaux de la source media (Mobile/CD/USB).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REQUEST_TRACK_TOTAL_NUMBER",
+      "ordinal": 6,
+      "field_1516": "e.g",
+      "group": 13,
+      "opcode": 3,
+      "frame": "FF 0D 01 03",
+      "parameters": [],
+      "summary_fr": "Demande le nombre total de morceaux de la source active.",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "REQUEST_TRACK_TOTAL_NUMBER_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "a/d/a.java:966"
+      ],
+      "notes": [
+        "Utilisé pour la liste des morceaux de la source Mobile (lecture locale du téléphone)."
+      ]
+    },
+    {
+      "id": "REQUEST_TRACK_SPECIFIC_INFO",
+      "ordinal": 7,
+      "field_1516": "e.h",
+      "group": 13,
+      "opcode": 1,
+      "frame": "FF 0D 05 01 03 <b0> <b1> <b2>",
+      "parameters": [
+        {
+          "name": "folder_address",
+          "type": "u8[3]"
+        }
+      ],
+      "summary_fr": "Demande les métadonnées d’un morceau par adresse de dossier (3 octets).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REQUEST_TRACKS_BY_START_NMUMBER",
+      "ordinal": 8,
+      "field_1516": "e.i",
+      "group": 13,
+      "opcode": 1,
+      "frame": "FF 0D 06 01 04 <b0> <b1> <b2> <b3>",
+      "parameters": [
+        {
+          "name": "start_and_source",
+          "type": "u8[4]",
+          "note": "octet 0 = type de source (InitApplication.f()), octets 1-2 = index de départ LE16, octet 3 = nombre/flag"
+        }
+      ],
+      "summary_fr": "Demande une page de morceaux à partir d’un index.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQUEST_CURRENT_TRACK_INFO",
+      "ordinal": 9,
+      "field_1516": "e.j",
+      "group": 13,
+      "opcode": 5,
+      "frame": "FF 0D 02 05 <audioType>",
+      "parameters": [
+        {
+          "name": "audioType",
+          "type": "u8",
+          "values": {
+            "0": "Mobile ?",
+            "1": "Mobile",
+            "2": "CD",
+            "3": "USB",
+            "49": "USB1",
+            "50": "USB2"
+          },
+          "note": "0,1,2,3 observés dans les appels UI"
+        }
+      ],
+      "summary_fr": "Demande les informations du morceau courant (flag 0 = index courant, 1/2/3 = métadonnées).",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "REQUEST_CUR_TRACK_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/o.java:256",
+        "controller/mylist/b.java:134,811,819",
+        "a/d/a.java:985-991",
+        "controller/MediaButtonReceiver.java:167-171"
+      ],
+      "notes": [
+        "Paramètre 0/1/2/3 selon le type d'info demandée (0 = index courant, 3 = métadonnées)."
+      ]
+    },
+    {
+      "id": "REQUEST_PLAY_SELECTED",
+      "ordinal": 10,
+      "field_1516": "e.k",
+      "group": 13,
+      "opcode": 5,
+      "frame": "FF 0D 02 05 <b0> <b1>",
+      "parameters": [
+        {
+          "name": "track_address",
+          "type": "u8[2]"
+        }
+      ],
+      "summary_fr": "Demande la lecture du morceau sélectionné (2 octets d’adresse).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "MOVE_TO_FREQ",
+      "ordinal": 11,
+      "field_1516": "e.l",
+      "group": 12,
+      "opcode": 1,
+      "frame": "FF 0C 05 01 00 <freq_lo> <freq_hi> <preset_or_zero>",
+      "parameters": [
+        {
+          "name": "freq",
+          "type": "u16le"
+        },
+        {
+          "name": "preset_or_zero",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Accorde le tuner sur une fréquence (kHz, LE16).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQ_CUR_FREQ",
+      "ordinal": 12,
+      "field_1516": "e.m",
+      "group": 12,
+      "opcode": 1,
+      "frame": "FF 0C 02 01 01",
+      "parameters": [],
+      "summary_fr": "Req Cur Freq",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQ_PRESET",
+      "ordinal": 13,
+      "field_1516": "e.n",
+      "group": 12,
+      "opcode": 2,
+      "frame": "FF 0C 03 02 01 <amFlag>",
+      "parameters": [
+        {
+          "name": "amFlag",
+          "type": "u8",
+          "values": {
+            "0": "FM",
+            "1": "AM"
+          }
+        }
+      ],
+      "summary_fr": "Demande la liste des 15 présélections tuner (FM ou AM).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQ_PRESET_AM",
+      "ordinal": 14,
+      "field_1516": "e.o",
+      "group": 12,
+      "opcode": 2,
+      "frame": "FF 0C 03 02 01 01",
+      "parameters": [],
+      "summary_fr": "Req Preset Am",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "CHANGE_PRESET_INFO",
+      "ordinal": 15,
+      "field_1516": "e.p",
+      "group": 12,
+      "opcode": 2,
+      "frame": "FF 0C 20 02 02 <15 x u16le>",
+      "parameters": [
+        {
+          "name": "presets",
+          "type": "u16le[15]"
+        }
+      ],
+      "summary_fr": "Écrit les 15 fréquences de présélection du tuner.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "ENTER",
+      "ordinal": 16,
+      "field_1516": "e.q",
+      "group": 11,
+      "opcode": 2,
+      "frame": "FF 0B 02 02 00",
+      "parameters": [],
+      "summary_fr": "Enter",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REQUEST_CURRENT_MO_ST",
+      "ordinal": 17,
+      "field_1516": "e.r",
+      "group": 12,
+      "opcode": 3,
+      "frame": "FF 0C 02 03 00",
+      "parameters": [],
+      "summary_fr": "Request Current Mo St",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TUNNING_MO_ST",
+      "ordinal": 18,
+      "field_1516": "e.s",
+      "group": 12,
+      "opcode": 3,
+      "frame": "FF 0C 02 03 01",
+      "parameters": [],
+      "summary_fr": "Tunning Mo St",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TUNING_FREQ_UP_SHORT",
+      "ordinal": 19,
+      "field_1516": "e.t",
+      "group": 12,
+      "opcode": 4,
+      "frame": "FF 0C 03 04 01 00",
+      "parameters": [],
+      "summary_fr": "Tuning Freq Up Short",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TUNING_FREQ_UP_LONG",
+      "ordinal": 20,
+      "field_1516": "e.u",
+      "group": 12,
+      "opcode": 4,
+      "frame": "FF 0C 03 04 01 01",
+      "parameters": [],
+      "summary_fr": "Tuning Freq Up Long",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TUNING_FREQ_DOWN_SHORT",
+      "ordinal": 21,
+      "field_1516": "e.v",
+      "group": 12,
+      "opcode": 4,
+      "frame": "FF 0C 03 04 00 00",
+      "parameters": [],
+      "summary_fr": "Tuning Freq Down Short",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TUNING_FREQ_DOWN_LONG",
+      "ordinal": 22,
+      "field_1516": "e.w",
+      "group": 12,
+      "opcode": 4,
+      "frame": "FF 0C 03 04 00 01",
+      "parameters": [],
+      "summary_fr": "Tuning Freq Down Long",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQ_TUNER_CUR_MODE_MANUAL_PRESET",
+      "ordinal": 23,
+      "field_1516": "e.x",
+      "group": 12,
+      "opcode": 5,
+      "frame": "FF 0C 02 05 00",
+      "parameters": [],
+      "summary_fr": "Req Tuner Cur Mode Manual Preset",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TUNER_MODE_TOGGLE",
+      "ordinal": 24,
+      "field_1516": "e.y",
+      "group": 12,
+      "opcode": 5,
+      "frame": "FF 0C 02 05 01",
+      "parameters": [],
+      "summary_fr": "Tuner Mode Toggle",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQUEST_TUNER_ALL_STATUS",
+      "ordinal": 25,
+      "field_1516": "e.z",
+      "group": 12,
+      "opcode": 0,
+      "frame": "FF 0C 02 00 01",
+      "parameters": [],
+      "summary_fr": "Request Tuner All Status",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "F_SKIP",
+      "ordinal": 26,
+      "field_1516": "e.A",
+      "group": 11,
+      "opcode": 5,
+      "frame": "FF 0B 02 05 00",
+      "parameters": [],
+      "summary_fr": "F Skip",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "PLAYBACK_NEXT",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "widget/SamsungbandWidget.java:83",
+        "controller/mylist/b.java:494-497",
+        "controller/InitApplication.java:405"
+      ],
+      "notes": [
+        "Piste suivante. La réponse PLAYBACK_NEXT est un acquittement (payload 00)."
+      ]
+    },
+    {
+      "id": "R_SKIP",
+      "ordinal": 27,
+      "field_1516": "e.B",
+      "group": 11,
+      "opcode": 6,
+      "frame": "FF 0B 02 06 00",
+      "parameters": [],
+      "summary_fr": "R Skip",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "PLAYBACK_PREVIOUS",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "widget/SamsungbandWidget.java:109-125",
+        "controller/mylist/b.java:392-412",
+        "controller/MediaButtonReceiver.java:327-343"
+      ],
+      "notes": [
+        "Piste précédente. La réponse PLAYBACK_PREVIOUS est un acquittement (payload 00)."
+      ]
+    },
+    {
+      "id": "SCAN_FF",
+      "ordinal": 28,
+      "field_1516": "e.C",
+      "group": 11,
+      "opcode": 7,
+      "frame": "FF 0B 02 07 00",
+      "parameters": [],
+      "summary_fr": "Scan Ff",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": null,
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/b.java:196"
+      ],
+      "notes": [
+        "Avance rapide (lecture média)."
+      ]
+    },
+    {
+      "id": "SCAN_FR",
+      "ordinal": 29,
+      "field_1516": "e.D",
+      "group": 11,
+      "opcode": 8,
+      "frame": "FF 0B 02 08 00",
+      "parameters": [],
+      "summary_fr": "Scan Fr",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": null,
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/b.java:193"
+      ],
+      "notes": [
+        "Retour rapide (lecture média)."
+      ]
+    },
+    {
+      "id": "STOP",
+      "ordinal": 30,
+      "field_1516": "e.E",
+      "group": 11,
+      "opcode": 3,
+      "frame": "FF 0B 02 03 01",
+      "parameters": [],
+      "summary_fr": "Stop",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": null,
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "a/d/g.java:20",
+        "controller/b/a.java:651 (bouton stop)"
+      ],
+      "notes": [
+        "Arrêt de la lecture de la source média."
+      ]
+    },
+    {
+      "id": "PLAY_PAUSE",
+      "ordinal": 31,
+      "field_1516": "e.F",
+      "group": 11,
+      "opcode": 4,
+      "frame": "FF 0B 02 04 00",
+      "parameters": [],
+      "summary_fr": "Play Pause",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": null,
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "widget/SamsungbandWidget.java:178",
+        "controller/InitApplication.java:336",
+        "controller/mylist/b.java:450"
+      ],
+      "notes": [
+        "Bascule lecture/pause. L'état est obtenu via les réponses de statut de lecture (opcode 131/133)."
+      ]
+    },
+    {
+      "id": "REQ_CUR_REPEAT",
+      "ordinal": 32,
+      "field_1516": "e.G",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 03 19 10 00",
+      "parameters": [],
+      "summary_fr": "Req Cur Repeat",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_REPEAT_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/b/a.java:563,623",
+        "controller/b/b.java:252,323"
+      ],
+      "notes": [
+        "Lit le mode de répétition courant."
+      ]
+    },
+    {
+      "id": "TOGGLE_REPEAT_MODE",
+      "ordinal": 33,
+      "field_1516": "e.H",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 03 19 00 01",
+      "parameters": [],
+      "summary_fr": "Toggle Repeat Mode",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_REPEAT_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/b.java:540"
+      ],
+      "notes": [
+        "Bascule le mode de répétition (lecture média)."
+      ]
+    },
+    {
+      "id": "TOGGLE_REPEAT_MODE_REMOTE",
+      "ordinal": 34,
+      "field_1516": "e.I",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 03 19 00 00",
+      "parameters": [],
+      "summary_fr": "Toggle Repeat Mode Remote",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_REPEAT_RESPONSE",
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "bouton btn_rm_repeat (mapping ressource)",
+        "controller/b/a.java:614-635"
+      ],
+      "notes": [
+        "Bouton Repeat de la télécommande : bascule le mode de répétition (paramètre 00, opcode 0x19)."
+      ]
+    },
+    {
+      "id": "REPEAT_A_TRACK",
+      "ordinal": 35,
+      "field_1516": "e.J",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 02 19 01",
+      "parameters": [],
+      "summary_fr": "Repeat A Track",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REPEAT_A_FOLDER",
+      "ordinal": 36,
+      "field_1516": "e.K",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 02 19 03",
+      "parameters": [],
+      "summary_fr": "Repeat A Folder",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REPEAT_SHUFFLE",
+      "ordinal": 37,
+      "field_1516": "e.L",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 02 19 04",
+      "parameters": [],
+      "summary_fr": "Repeat Shuffle",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REPEAT_OFF",
+      "ordinal": 38,
+      "field_1516": "e.M",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 02 19 07",
+      "parameters": [],
+      "summary_fr": "Repeat Off",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REPEAT_ALL",
+      "ordinal": 39,
+      "field_1516": "e.N",
+      "group": 11,
+      "opcode": 25,
+      "frame": "FF 0B 02 19 09",
+      "parameters": [],
+      "summary_fr": "Repeat All",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "POWER",
+      "ordinal": 40,
+      "field_1516": "e.O",
+      "group": 11,
+      "opcode": 32,
+      "frame": "FF 0B 02 20 01",
+      "parameters": [],
+      "summary_fr": "Power",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "medium",
+      "response": "CUR_GET_CONNECTION_STATE (indirect)",
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "controller/b/a.java:586",
+        "controller/BTConnectInitActivity.java:157",
+        "BTConnectActivity (via btn_rm_power)"
+      ],
+      "notes": [
+        "Commande nommée POWER avec paramètre 01 ; l'UI ne l'envoie qu'après confirmation « power off » (ou bouton Skip).",
+        "Aucune commande explicite d'allumage dans l'application. Effet exact (standby vs toggle) à valider sur la barre.",
+        "Une trame reçue 08/01 avec payload 00 est interprétée comme SET_POWER_OFF."
+      ],
+      "safety": "Tester avec un moyen de rallumer la barre ; ne pas envoyer en boucle."
+    },
+    {
+      "id": "REQ_CUR_VOLUME",
+      "ordinal": 41,
+      "field_1516": "e.P",
+      "group": 11,
+      "opcode": 127,
+      "frame": "FF 0B 02 7F 00",
+      "parameters": [],
+      "summary_fr": "Req Cur Volume",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_VOLUME_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/c.java (à l’ouverture du volume)",
+        "controller/mylist/b.java:876",
+        "controller/mylist/q.java:829"
+      ],
+      "notes": [
+        "Réponse : niveau courant et niveau total (octets bruts)."
+      ]
+    },
+    {
+      "id": "VOLUME_DOWN",
+      "ordinal": 42,
+      "field_1516": "e.Q",
+      "group": 11,
+      "opcode": 127,
+      "frame": "FF 0B 03 7F 01 00",
+      "parameters": [],
+      "summary_fr": "Volume Down",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_VOLUME_RESPONSE (via requête)",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/a.java:108-114",
+        "controller/MainActivity.java:505-516",
+        "controller/mylist/c.java:76-81,354"
+      ],
+      "notes": [
+        "Volume relatif -1 cran. En lecture Mobile avec A2DP actif, l'app ajuste le volume média Android local ; en SPP seul elle envoie cette commande."
+      ]
+    },
+    {
+      "id": "VOLUME_UP",
+      "ordinal": 43,
+      "field_1516": "e.R",
+      "group": 11,
+      "opcode": 127,
+      "frame": "FF 0B 03 7F 01 01",
+      "parameters": [],
+      "summary_fr": "Volume Up",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_VOLUME_RESPONSE (via requête)",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/a.java:92-98",
+        "controller/MainActivity.java:483-494",
+        "controller/mylist/c.java:89-94,351"
+      ],
+      "notes": [
+        "Volume relatif +1 cran. Un appui long répète la commande toutes les 100 ms (controller/mylist/c.java:440-460)."
+      ]
+    },
+    {
+      "id": "MUTE",
+      "ordinal": 44,
+      "field_1516": "e.S",
+      "group": 11,
+      "opcode": 116,
+      "frame": "FF 0B 02 74 00",
+      "parameters": [],
+      "summary_fr": "Mute",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "medium",
+      "response": "CUR_MUTE_RESPONSE (via requête)",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/c.java:68",
+        "bouton btn_rm_mute (mapping ressource)"
+      ],
+      "notes": [
+        "Sans paramètre : bascule le mute (toggle) ; l'état est relu par REQ_CUR_MUTE."
+      ]
+    },
+    {
+      "id": "REQ_CUR_MUTE",
+      "ordinal": 45,
+      "field_1516": "e.T",
+      "group": 11,
+      "opcode": 116,
+      "frame": "FF 0B 03 74 10 00",
+      "parameters": [],
+      "summary_fr": "Req Cur Mute",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_MUTE_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/c.java (popup volume)",
+        "controller/b/a.java:561",
+        "controller/b/b.java:250"
+      ],
+      "notes": [
+        "Payload de réponse : 00 = non mute, 01 = mute."
+      ]
+    },
+    {
+      "id": "MIC_VOLUME_DOWN",
+      "ordinal": 46,
+      "field_1516": "e.U",
+      "group": 11,
+      "opcode": 112,
+      "frame": "FF 0B 03 70 05 00",
+      "parameters": [],
+      "summary_fr": "Mic Volume Down",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "MIC_VOLUME_UP",
+      "ordinal": 47,
+      "field_1516": "e.V",
+      "group": 11,
+      "opcode": 112,
+      "frame": "FF 0B 03 70 05 01",
+      "parameters": [],
+      "summary_fr": "Mic Volume Up",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "GIGA_TOGGLE",
+      "ordinal": 48,
+      "field_1516": "e.W",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 10 02",
+      "parameters": [],
+      "summary_fr": "Giga Toggle",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FILE_SEARCH",
+      "ordinal": 49,
+      "field_1516": "e.X",
+      "group": 11,
+      "opcode": 230,
+      "frame": "FF 0B 02 E6 00",
+      "parameters": [],
+      "summary_fr": "File Search",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "MEMORY",
+      "ordinal": 50,
+      "field_1516": "e.Y",
+      "group": 11,
+      "opcode": 229,
+      "frame": "FF 0B 02 E5 00",
+      "parameters": [],
+      "summary_fr": "Memory",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "DELETE",
+      "ordinal": 51,
+      "field_1516": "e.Z",
+      "group": 11,
+      "opcode": 237,
+      "frame": "FF 0B 02 ED 00",
+      "parameters": [],
+      "summary_fr": "Delete",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "SLEEP",
+      "ordinal": 52,
+      "field_1516": "e.aa",
+      "group": 11,
+      "opcode": 231,
+      "frame": "FF 0B 02 E7 00",
+      "parameters": [],
+      "summary_fr": "Sleep",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "MY_LIST_EDIT",
+      "ordinal": 53,
+      "field_1516": "e.ab",
+      "group": 11,
+      "opcode": 21,
+      "frame": "FF 0B 02 15 00",
+      "parameters": [],
+      "summary_fr": "My List Edit",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "MY_LIST_ON_OF",
+      "ordinal": 54,
+      "field_1516": "e.ac",
+      "group": 11,
+      "opcode": 21,
+      "frame": "FF 0B 02 15 01",
+      "parameters": [],
+      "summary_fr": "My List On Of",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "FOLDER_DOWN",
+      "ordinal": 55,
+      "field_1516": "e.ad",
+      "group": 11,
+      "opcode": 38,
+      "frame": "FF 0B 02 26 00",
+      "parameters": [],
+      "summary_fr": "Folder Down",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "FOLDER_UP",
+      "ordinal": 56,
+      "field_1516": "e.ae",
+      "group": 11,
+      "opcode": 39,
+      "frame": "FF 0B 02 27 00",
+      "parameters": [],
+      "summary_fr": "Folder Up",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TUNNING_UP",
+      "ordinal": 57,
+      "field_1516": "e.af",
+      "group": 11,
+      "opcode": 40,
+      "frame": "FF 0B 02 28 00",
+      "parameters": [],
+      "summary_fr": "Tunning Up",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TUNNING_DOWN",
+      "ordinal": 58,
+      "field_1516": "e.ag",
+      "group": 11,
+      "opcode": 41,
+      "frame": "FF 0B 02 29 00",
+      "parameters": [],
+      "summary_fr": "Tunning Down",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TIMER_EDIT",
+      "ordinal": 59,
+      "field_1516": "e.ah",
+      "group": 11,
+      "opcode": 118,
+      "frame": "FF 0B 02 76 00",
+      "parameters": [],
+      "summary_fr": "Timer Edit",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TIMER_ON_OFF",
+      "ordinal": 60,
+      "field_1516": "e.ai",
+      "group": 11,
+      "opcode": 118,
+      "frame": "FF 0B 02 76 01",
+      "parameters": [],
+      "summary_fr": "Timer On Off",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "MY_KARAOKE",
+      "ordinal": 61,
+      "field_1516": "e.aj",
+      "group": 11,
+      "opcode": 201,
+      "frame": "FF 0B 02 C9 00",
+      "parameters": [],
+      "summary_fr": "My Karaoke",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TRACK_RIPPING",
+      "ordinal": 62,
+      "field_1516": "e.ak",
+      "group": 11,
+      "opcode": 219,
+      "frame": "FF 0B 02 DB 01",
+      "parameters": [],
+      "summary_fr": "Track Ripping",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "FULL_CD_RIPPING",
+      "ordinal": 63,
+      "field_1516": "e.al",
+      "group": 11,
+      "opcode": 219,
+      "frame": "FF 0B 02 DB 02",
+      "parameters": [],
+      "summary_fr": "Full Cd Ripping",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REC_SPEED",
+      "ordinal": 64,
+      "field_1516": "e.am",
+      "group": 11,
+      "opcode": 219,
+      "frame": "FF 0B 03 DB 19 00",
+      "parameters": [],
+      "summary_fr": "Rec Speed",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "DISPLAY_DEMO",
+      "ordinal": 65,
+      "field_1516": "e.an",
+      "group": 11,
+      "opcode": 119,
+      "frame": "FF 0B 02 77 00",
+      "parameters": [],
+      "summary_fr": "Display Demo",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "SOURCE",
+      "ordinal": 66,
+      "field_1516": "e.ao",
+      "group": 11,
+      "opcode": 103,
+      "frame": "FF 0B 03 67 90 00",
+      "parameters": [],
+      "summary_fr": "Source",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "SWITCH_SOURCE_COMMAND_RESPONSE",
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "bouton btn_rm_source (mapping ressource)"
+      ],
+      "notes": [
+        "Touche Source : demande à la barre de passer à la source suivante (0x90 = 144, extra 0). La source résultante arrive dans la réponse."
+      ]
+    },
+    {
+      "id": "GET_CURRENT_SOURCE",
+      "ordinal": 67,
+      "field_1516": "e.ap",
+      "group": 11,
+      "opcode": 103,
+      "frame": "FF 0B 03 67 A0 00",
+      "parameters": [],
+      "summary_fr": "Get Current Source",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused",
+      "k450_support_confidence": "low",
+      "response": "SWITCH_SOURCE_COMMAND_RESPONSE",
+      "referenced_in_app_code_1516": false,
+      "notes": [
+        "Commande de lecture de source présente dans la table (0xA0 = 160) ; aucun appel UI direct trouvé, l'état est mis à jour par les réponses de bascule."
+      ]
+    },
+    {
+      "id": "NIGHT_MODE",
+      "ordinal": 68,
+      "field_1516": "e.aq",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 25 00",
+      "parameters": [],
+      "summary_fr": "Night Mode",
+      "frame_confidence": "high",
+      "k450_usage": "declared_not_exposed_soundbar",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "controller/b/b.java:399-407 (télécommande SAT/GIGA)"
+      ],
+      "notes": [
+        "Présente dans la table et mappée à btn_rm_nightmode, utilisée par la télécommande SAT (GIGA), pas par la télécommande soundbar. Support HW-K450 non démontré."
+      ]
+    },
+    {
+      "id": "WOOFER",
+      "ordinal": 69,
+      "field_1516": "e.ar",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 24 00",
+      "parameters": [],
+      "summary_fr": "Woofer",
+      "frame_confidence": "high",
+      "k450_usage": "declared_not_exposed_soundbar",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "controller/b/b.java:405-409 (télécommande SAT/GIGA)"
+      ],
+      "notes": [
+        "Seule commande apparentée aux basses/woofer dans l'application. Aucun réglage de niveau de basses trouvé. Support HW-K450 non démontré."
+      ]
+    },
+    {
+      "id": "SOUND_MODE",
+      "ordinal": 70,
+      "field_1516": "e.as",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 20 00",
+      "parameters": [],
+      "summary_fr": "Sound Mode",
+      "frame_confidence": "high",
+      "k450_usage": "declared_not_exposed_soundbar",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "controller/b/b.java:399-407 (télécommande SAT/GIGA)"
+      ],
+      "notes": [
+        "Bouton Sound Mode de la télécommande SAT/GIGA ; absent de l'interface soundbar. Support HW-K450 non démontré."
+      ]
+    },
+    {
+      "id": "SURROUND_MODE",
+      "ordinal": 71,
+      "field_1516": "e.at",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 30 00",
+      "parameters": [],
+      "summary_fr": "Surround Mode",
+      "frame_confidence": "high",
+      "k450_usage": "declared_not_exposed_soundbar",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "controller/b/b.java:399-407 (télécommande SAT/GIGA)"
+      ],
+      "notes": [
+        "Bouton Surround de la télécommande SAT/GIGA ; support HW-K450 non démontré."
+      ]
+    },
+    {
+      "id": "TEMPO_KEY",
+      "ordinal": 72,
+      "field_1516": "e.au",
+      "group": 9,
+      "opcode": 154,
+      "frame": "FF 09 02 9A 00",
+      "parameters": [],
+      "summary_fr": "Tempo Key",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TEMPO_DOWN",
+      "ordinal": 73,
+      "field_1516": "e.av",
+      "group": 9,
+      "opcode": 154,
+      "frame": "FF 09 03 9A 01 00",
+      "parameters": [],
+      "summary_fr": "Tempo Down",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TEMPO_UP",
+      "ordinal": 74,
+      "field_1516": "e.aw",
+      "group": 9,
+      "opcode": 154,
+      "frame": "FF 09 03 9A 01 01",
+      "parameters": [],
+      "summary_fr": "Tempo Up",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "TEMPO_CHANGE",
+      "ordinal": 75,
+      "field_1516": "e.ax",
+      "group": 9,
+      "opcode": 154,
+      "frame": "FF 09 03 9A 02 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Règle le tempo (GIGA/DJ).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "REQUEST_CUR_NON_STOP_RELAY",
+      "ordinal": 76,
+      "field_1516": "e.ay",
+      "group": 9,
+      "opcode": 155,
+      "frame": "FF 09 02 9B 00",
+      "parameters": [],
+      "summary_fr": "Request Cur Non Stop Relay",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "NON_STOP_RELAY",
+      "ordinal": 77,
+      "field_1516": "e.az",
+      "group": 9,
+      "opcode": 155,
+      "frame": "FF 09 02 9B 01",
+      "parameters": [],
+      "summary_fr": "Non Stop Relay",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REQUEST_CURRENT_BEAT_WAVING_MODE",
+      "ordinal": 78,
+      "field_1516": "e.aA",
+      "group": 9,
+      "opcode": 143,
+      "frame": "FF 09 02 8F 00",
+      "parameters": [],
+      "summary_fr": "Request Current Beat Waving Mode",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "BEAT_WAVING_IN",
+      "ordinal": 79,
+      "field_1516": "e.aB",
+      "group": 9,
+      "opcode": 143,
+      "frame": "FF 09 03 8F 03 01",
+      "parameters": [],
+      "summary_fr": "Beat Waving In",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "BEAT_WAVING_OUT",
+      "ordinal": 80,
+      "field_1516": "e.aC",
+      "group": 9,
+      "opcode": 143,
+      "frame": "FF 09 03 8F 03 00",
+      "parameters": [],
+      "summary_fr": "Beat Waving Out",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "BEATWAVING1",
+      "ordinal": 81,
+      "field_1516": "e.aD",
+      "group": 9,
+      "opcode": 143,
+      "frame": "FF 09 07 8F 01 1A <b0> <b1> <b2> <b3>",
+      "parameters": [
+        {
+          "name": "pattern",
+          "type": "u8[4]"
+        }
+      ],
+      "summary_fr": "Envoi d’un motif Beat Waving utilisateur (4 octets).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "BEATWAVING_SELECT_MODE",
+      "ordinal": 82,
+      "field_1516": "e.aE",
+      "group": 9,
+      "opcode": 143,
+      "frame": "FF 09 03 8F 01 <mode>",
+      "parameters": [
+        {
+          "name": "mode",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Sélectionne le mode Beat Waving.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "AUDIO_CURRENT_MODE",
+      "ordinal": 83,
+      "field_1516": "e.aF",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 00 <mode>",
+      "parameters": [
+        {
+          "name": "mode",
+          "type": "u8",
+          "values": {
+            "1": "EQ",
+            "2": "settings?",
+            "3": "DJ effect",
+            "5": "football"
+          },
+          "note": "1,2,3,5 observés dans les appels UI"
+        }
+      ],
+      "summary_fr": "Demande/Lit le mode audio courant (EQ, DJ, football…).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "GIGA_SOUND_CHANGED",
+      "ordinal": 84,
+      "field_1516": "e.aG",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 02 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Règle le niveau/état GIGA Sound.",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "DJEFFECT1_CHANGED",
+      "ordinal": 85,
+      "field_1516": "e.aH",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 03 <byte>",
+      "parameters": [
+        {
+          "name": "effect1",
+          "type": "u8",
+          "note": "mode dans les bits bas (0-7), valeur+15 dans les bits 3-7 ; encodage exact dans party/e.java"
+        }
+      ],
+      "summary_fr": "Règle l’effet DJ 1 / panning (encodage bitfield).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "DJEFFECT2_CHANGED",
+      "ordinal": 86,
+      "field_1516": "e.aI",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 04 <byte>",
+      "parameters": [
+        {
+          "name": "effect2",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Règle l’effet DJ 2 / panning (encodage bitfield).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_MODE_TOGGLE",
+      "ordinal": 87,
+      "field_1516": "e.aJ",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 05 00",
+      "parameters": [],
+      "summary_fr": "Football Mode Toggle",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT (via requête)",
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "bouton btn_rm_football (mapping ressource)",
+        "controller/a/h.java"
+      ],
+      "notes": [
+        "Mode football : fonctionnalité GIGA/party, non mise en avant pour la soundbar."
+      ]
+    },
+    {
+      "id": "FOOTBALL_MODE_CHANGED",
+      "ordinal": 88,
+      "field_1516": "e.aK",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 04 DA 05 01 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8",
+          "values": {
+            "0": "off",
+            "1": "on",
+            "2": "mode 2"
+          }
+        }
+      ],
+      "summary_fr": "Active/désactive le mode football ou choisit son sous-mode.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "BLUETOOTH_POWER_ON",
+      "ordinal": 89,
+      "field_1516": "e.aL",
+      "group": 8,
+      "opcode": 157,
+      "frame": "FF 08 03 9D 00 01",
+      "parameters": [],
+      "summary_fr": "Bluetooth Power On",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_BT_POWER_MODE_RESPONSE (via requête)",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/SettingActivity.java:294"
+      ],
+      "notes": [
+        "Active l'alimentation Bluetooth de la barre (réglage « BT power on »)."
+      ]
+    },
+    {
+      "id": "BLUETOOTH_POWER_OFF",
+      "ordinal": 90,
+      "field_1516": "e.aM",
+      "group": 8,
+      "opcode": 157,
+      "frame": "FF 08 03 9D 00 00",
+      "parameters": [],
+      "summary_fr": "Bluetooth Power Off",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_BT_POWER_MODE_RESPONSE (via requête)",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/SettingActivity.java:296"
+      ],
+      "notes": [
+        "Coupe l'alimentation Bluetooth de la barre."
+      ]
+    },
+    {
+      "id": "REQUEST_CURRENT_BT_POWER_MODE",
+      "ordinal": 91,
+      "field_1516": "e.aN",
+      "group": 8,
+      "opcode": 157,
+      "frame": "FF 08 03 9D 10 00",
+      "parameters": [],
+      "summary_fr": "Request Current Bt Power Mode",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "CUR_BT_POWER_MODE_RESPONSE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/SettingActivity.java:127,176"
+      ],
+      "notes": [
+        "Lit l'état d'alimentation Bluetooth (réponse : 00/01)."
+      ]
+    },
+    {
+      "id": "CURRENT_GIGA_MODE",
+      "ordinal": 92,
+      "field_1516": "e.aO",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 00 02",
+      "parameters": [],
+      "summary_fr": "Current Giga Mode",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "TOGGLE_DSP_EQ",
+      "ordinal": 93,
+      "field_1516": "e.aP",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 04 DA 01 00 01",
+      "parameters": [],
+      "summary_fr": "Toggle Dsp Eq",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT (via requête)",
+      "referenced_in_app_code_1516": false,
+      "notes": [
+        "Bascule EQ DSP (GIGA)."
+      ]
+    },
+    {
+      "id": "TOGGLE_PRESET_EQ",
+      "ordinal": 94,
+      "field_1516": "e.aQ",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 04 DA 01 00 02",
+      "parameters": [],
+      "summary_fr": "Toggle Preset Eq",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT (via requête)",
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "bouton btn_rm_preset"
+      ],
+      "notes": [
+        "Bascule EQ préréglée (GIGA)."
+      ]
+    },
+    {
+      "id": "TOGGLE_USER_EQ",
+      "ordinal": 95,
+      "field_1516": "e.aR",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 04 DA 01 00 03",
+      "parameters": [],
+      "summary_fr": "Toggle User Eq",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT (via requête)",
+      "referenced_in_app_code_1516": false,
+      "used_at": [
+        "bouton btn_rm_user_eq"
+      ],
+      "notes": [
+        "Bascule EQ utilisateur (GIGA)."
+      ]
+    },
+    {
+      "id": "DSP_EQ_CHANGED",
+      "ordinal": 96,
+      "field_1516": "e.aS",
+      "group": 10,
+      "opcode": 115,
+      "frame": "FF 0A 04 73 01 <band> <level_plus_6>",
+      "parameters": [
+        {
+          "name": "band",
+          "type": "u8"
+        },
+        {
+          "name": "level",
+          "type": "i8",
+          "encoding": "level + 6 (0..12)"
+        }
+      ],
+      "summary_fr": "Règle une bande d’égaliseur (niveau décalé de +6).",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "TONE_EQ_VALUE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/party/EqActivity.java:231",
+        "controller/party/ToneActivity.java:102"
+      ],
+      "notes": [
+        "Règle une bande d'EQ ; niveau stocké avec décalage +6."
+      ]
+    },
+    {
+      "id": "RESET_EQ_VALUE",
+      "ordinal": 97,
+      "field_1516": "e.aT",
+      "group": 10,
+      "opcode": 115,
+      "frame": "FF 0A 02 73 03",
+      "parameters": [],
+      "summary_fr": "Reset Eq Value",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "TONE_EQ_VALUE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/party/EqActivity.java:200",
+        "controller/party/ToneActivity.java:80"
+      ],
+      "notes": [
+        "Réinitialise les réglages d'EQ."
+      ]
+    },
+    {
+      "id": "CHANGE_EQ_MODE_PRE",
+      "ordinal": 98,
+      "field_1516": "e.aU",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 01 01",
+      "parameters": [],
+      "summary_fr": "Change Eq Mode Pre",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT",
+      "referenced_in_app_code_1516": false,
+      "notes": [
+        "Préréglage EQ précédent (GIGA)."
+      ]
+    },
+    {
+      "id": "CHANGE_EQ_MODE_NEXT",
+      "ordinal": 99,
+      "field_1516": "e.aV",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 01 02",
+      "parameters": [],
+      "summary_fr": "Change Eq Mode Next",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT",
+      "referenced_in_app_code_1516": false,
+      "notes": [
+        "Préréglage EQ suivant (GIGA)."
+      ]
+    },
+    {
+      "id": "SAVE_TO_USER_EQ_MODE",
+      "ordinal": 100,
+      "field_1516": "e.aW",
+      "group": 10,
+      "opcode": 115,
+      "frame": "FF 0A 03 73 02 01",
+      "parameters": [],
+      "summary_fr": "Save To User Eq Mode",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "TONE_EQ_VALUE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/party/EqActivity.java:205"
+      ],
+      "notes": [
+        "Sauvegarde l'EQ utilisateur (GIGA)."
+      ]
+    },
+    {
+      "id": "EQ_MOVE_TO_SELECTED_MODE",
+      "ordinal": 101,
+      "field_1516": "e.aX",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 04 DA 01 03 <preset>",
+      "parameters": [
+        {
+          "name": "preset",
+          "type": "u8",
+          "note": "index de préréglage EQ dans l’app"
+        }
+      ],
+      "summary_fr": "Sélectionne un préréglage d’égaliseur.",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "AUDIO_EFFECT",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/party/EqActivity.java:402"
+      ],
+      "notes": [
+        "Sélectionne un préréglage d'EQ (GIGA)."
+      ]
+    },
+    {
+      "id": "DSP_EQ_PRESSED",
+      "ordinal": 102,
+      "field_1516": "e.aY",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 02 DA 06",
+      "parameters": [],
+      "summary_fr": "Dsp Eq Pressed",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "ACK",
+      "ordinal": 103,
+      "field_1516": "e.aZ",
+      "group": 10,
+      "opcode": 0,
+      "frame": "FF 0A 03 00 <arg> 00 00 <xor>",
+      "parameters": [
+        {
+          "name": "arg",
+          "type": "u8"
+        },
+        {
+          "name": "xor",
+          "type": "u8",
+          "encoding": "03 XOR 00 XOR arg XOR 00 XOR 00"
+        }
+      ],
+      "summary_fr": "Acquittement applicatif avec XOR (builder présent, aucun appel UI trouvé).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "special": "checksum_xor",
+      "unused": true
+    },
+    {
+      "id": "REQUEST_TITLE",
+      "ordinal": 104,
+      "field_1516": "e.ba",
+      "group": 10,
+      "opcode": 1,
+      "frame": "FF 0A 04 01 <b0> <b1> <b2> <xor>",
+      "parameters": [
+        {
+          "name": "b0",
+          "type": "u8"
+        },
+        {
+          "name": "b1",
+          "type": "u8"
+        },
+        {
+          "name": "b2",
+          "type": "u8"
+        },
+        {
+          "name": "xor",
+          "type": "u8",
+          "encoding": "04 XOR 01 XOR b0 XOR b1 XOR b2"
+        }
+      ],
+      "summary_fr": "Requête de titre avec XOR (builder présent, aucun appel UI trouvé).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "special": "checksum_xor",
+      "unused": true
+    },
+    {
+      "id": "PLAY_SELECTED_SONG_SWITCH",
+      "ordinal": 105,
+      "field_1516": "e.bb",
+      "group": 13,
+      "opcode": 21,
+      "frame": "FF 0D 03 15 01 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8",
+          "values": {
+            "0": "off",
+            "1": "on"
+          }
+        }
+      ],
+      "summary_fr": "Active/désactive la lecture du morceau sélectionné.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "PLAY_SELECTED_SONG",
+      "ordinal": 106,
+      "field_1516": "e.bc",
+      "group": 13,
+      "opcode": 2,
+      "frame": "FF 0D 03 02 <b0> <b1>",
+      "parameters": [
+        {
+          "name": "track_address",
+          "type": "u8[2]"
+        }
+      ],
+      "summary_fr": "Lance la lecture du morceau sélectionné (2 octets).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "DJ_BEAT_MODE",
+      "ordinal": 107,
+      "field_1516": "e.bd",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 06 DA 03 01 <a0> <a1> <flag> <a1>",
+      "parameters": [
+        {
+          "name": "a0",
+          "type": "u8"
+        },
+        {
+          "name": "a1",
+          "type": "u8"
+        },
+        {
+          "name": "flag",
+          "type": "bool",
+          "encoding": "0/1"
+        }
+      ],
+      "summary_fr": "Règle le mode DJ Beat (dernier octet = a1, duplication volontaire du builder).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "DJ_BEAT_LEVEL_REQ",
+      "ordinal": 108,
+      "field_1516": "e.be",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 06 DA 03 00",
+      "parameters": [],
+      "summary_fr": "Dj Beat Level Req",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "GIGA_SOUND",
+      "ordinal": 109,
+      "field_1516": "e.bf",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 02 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Règle GIGA Sound (variante directe).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "DSP_EQ",
+      "ordinal": 110,
+      "field_1516": "e.bg",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 01 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Règle DSP/EQ (variante directe).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "REQ_NOW_PLAYING_TIME_ONCE",
+      "ordinal": 111,
+      "field_1516": "e.bh",
+      "group": 13,
+      "opcode": 4,
+      "frame": "FF 0D 02 04 00",
+      "parameters": [],
+      "summary_fr": "Req Now Playing Time Once",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "NOW_PLAYING_TIME",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/b.java:1233",
+        "controller/mylist/c.java:269"
+      ],
+      "notes": [
+        "Demande une fois la durée totale et la position courante."
+      ]
+    },
+    {
+      "id": "REQ_NOW_PLAYING_TIME_REPEAT",
+      "ordinal": 112,
+      "field_1516": "e.bi",
+      "group": 13,
+      "opcode": 4,
+      "frame": "FF 0D 02 04 01",
+      "parameters": [],
+      "summary_fr": "Req Now Playing Time Repeat",
+      "frame_confidence": "high",
+      "k450_usage": "path_used",
+      "k450_support_confidence": "high",
+      "response": "NOW_PLAYING_TIME",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/mylist/b.java:1049,1229",
+        "controller/mylist/c.java:266"
+      ],
+      "notes": [
+        "Active le rafraîchissement périodique de la position de lecture."
+      ]
+    },
+    {
+      "id": "INSTRUMENT_LATIN_KIT_A",
+      "ordinal": 113,
+      "field_1516": "e.bj",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 04 E8 01 00 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Kit d’instruments Latin A (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_LATIN_KIT_B",
+      "ordinal": 114,
+      "field_1516": "e.bk",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 04 E8 01 01 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Kit d’instruments Latin B (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_HIPHOP_SLICES_KIT",
+      "ordinal": 115,
+      "field_1516": "e.bl",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 04 E8 01 02 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Kit Hip-Hop Slices (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_ELECTRO_PARTY_KIT",
+      "ordinal": 116,
+      "field_1516": "e.bm",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 04 E8 01 03 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Kit Electro Party (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_AGOGO_A",
+      "ordinal": 117,
+      "field_1516": "e.bn",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 00 00 02",
+      "parameters": [],
+      "summary_fr": "Instrument Agogo A",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_AGOGO_B",
+      "ordinal": 118,
+      "field_1516": "e.bo",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 00 01 02",
+      "parameters": [],
+      "summary_fr": "Instrument Agogo B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_CABASA_A",
+      "ordinal": 119,
+      "field_1516": "e.bp",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 00 02 02",
+      "parameters": [],
+      "summary_fr": "Instrument Cabasa A",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_CABASA_B",
+      "ordinal": 120,
+      "field_1516": "e.bq",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 00 03 02",
+      "parameters": [],
+      "summary_fr": "Instrument Cabasa B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_BONGO_LOOP_100_A",
+      "ordinal": 121,
+      "field_1516": "e.br",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 01 04 02",
+      "parameters": [],
+      "summary_fr": "Instrument Bongo Loop 100 A",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_BONGO_LOOP_100_B",
+      "ordinal": 122,
+      "field_1516": "e.bs",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 01 05 02",
+      "parameters": [],
+      "summary_fr": "Instrument Bongo Loop 100 B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_CAXIROLA_A",
+      "ordinal": 123,
+      "field_1516": "e.bt",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 01 00 02",
+      "parameters": [],
+      "summary_fr": "Instrument Caxirola A",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_CAXIROLA_B",
+      "ordinal": 124,
+      "field_1516": "e.bu",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 01 01 02",
+      "parameters": [],
+      "summary_fr": "Instrument Caxirola B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_CUICA_A",
+      "ordinal": 125,
+      "field_1516": "e.bv",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 01 02 02",
+      "parameters": [],
+      "summary_fr": "Instrument Cuica A",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_CUICA_B",
+      "ordinal": 126,
+      "field_1516": "e.bw",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 01 03 02",
+      "parameters": [],
+      "summary_fr": "Instrument Cuica B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_PANDEIRO_A",
+      "ordinal": 127,
+      "field_1516": "e.bx",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 00 04 02",
+      "parameters": [],
+      "summary_fr": "Instrument Pandeiro A",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_PANDEIRO_B",
+      "ordinal": 128,
+      "field_1516": "e.by",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 00 05 02",
+      "parameters": [],
+      "summary_fr": "Instrument Pandeiro B (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "INSTRUMENT_SCRATCHING_A",
+      "ordinal": 129,
+      "field_1516": "e.bz",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 02 00 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Instrument Scratching A.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_VOCODER_A",
+      "ordinal": 130,
+      "field_1516": "e.bA",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 02 01 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Instrument Vocoder A.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_HAT_CLOSE",
+      "ordinal": 131,
+      "field_1516": "e.bB",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 02 02 02",
+      "parameters": [],
+      "summary_fr": "Instrument Hat Close",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_CLAP_A",
+      "ordinal": 132,
+      "field_1516": "e.bC",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 02 03 02",
+      "parameters": [],
+      "summary_fr": "Instrument Clap A",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_KICK_A",
+      "ordinal": 133,
+      "field_1516": "e.bD",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 02 04 02",
+      "parameters": [],
+      "summary_fr": "Instrument Kick A",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_SNARE_A",
+      "ordinal": 134,
+      "field_1516": "e.bE",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 02 05 02",
+      "parameters": [],
+      "summary_fr": "Instrument Snare A",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_SCRATCHING_B",
+      "ordinal": 135,
+      "field_1516": "e.bF",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 03 00 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Instrument Scratching B.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_VOCODER_B",
+      "ordinal": 136,
+      "field_1516": "e.bG",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 03 01 <velocity>",
+      "parameters": [
+        {
+          "name": "velocity",
+          "type": "u8"
+        }
+      ],
+      "summary_fr": "Instrument Vocoder B.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_HAT_OPEN",
+      "ordinal": 137,
+      "field_1516": "e.bH",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 03 02 02",
+      "parameters": [],
+      "summary_fr": "Instrument Hat Open",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_CLAP_B",
+      "ordinal": 138,
+      "field_1516": "e.bI",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 03 03 02",
+      "parameters": [],
+      "summary_fr": "Instrument Clap B",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_KICK_B",
+      "ordinal": 139,
+      "field_1516": "e.bJ",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 03 04 02",
+      "parameters": [],
+      "summary_fr": "Instrument Kick B",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "INSTRUMENT_SNARE_B",
+      "ordinal": 140,
+      "field_1516": "e.bK",
+      "group": 9,
+      "opcode": 232,
+      "frame": "FF 09 05 E8 02 03 05 02",
+      "parameters": [],
+      "summary_fr": "Instrument Snare B",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_MODE_SET",
+      "ordinal": 141,
+      "field_1516": "e.bL",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 04 E8 01 00 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8",
+          "values": {
+            "0": "off",
+            "1": "on"
+          }
+        }
+      ],
+      "summary_fr": "Active/désactive le mode football (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_CHEERING_A",
+      "ordinal": 142,
+      "field_1516": "e.bM",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 05 E8 02 00 00 02",
+      "parameters": [],
+      "summary_fr": "Football Cheering A",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_CHEERING_B",
+      "ordinal": 143,
+      "field_1516": "e.bN",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 05 E8 02 00 01 02",
+      "parameters": [],
+      "summary_fr": "Football Cheering B",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_SIREN_A",
+      "ordinal": 144,
+      "field_1516": "e.bO",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 05 E8 02 00 02 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8",
+          "values": {
+            "0": "stop",
+            "1": "start"
+          }
+        }
+      ],
+      "summary_fr": "Sirène football A.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_SIREN_B",
+      "ordinal": 145,
+      "field_1516": "e.bP",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 05 E8 02 00 03 02",
+      "parameters": [],
+      "summary_fr": "Football Siren B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "FOOTBALL_VUVUZELA_A",
+      "ordinal": 146,
+      "field_1516": "e.bQ",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 05 E8 02 00 04 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8",
+          "values": {
+            "0": "stop",
+            "1": "start"
+          }
+        }
+      ],
+      "summary_fr": "Vuvuzela football A.",
+      "frame_confidence": "high",
+      "k450_usage": "referenced_in_ui_other_or_generic",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true
+    },
+    {
+      "id": "FOOTBALL_VUVUZELA_B",
+      "ordinal": 147,
+      "field_1516": "e.bR",
+      "group": 6,
+      "opcode": 232,
+      "frame": "FF 06 05 E8 02 00 05 02",
+      "parameters": [],
+      "summary_fr": "Football Vuvuzela B",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false
+    },
+    {
+      "id": "AMP_MUTE_CONTROL",
+      "ordinal": 148,
+      "field_1516": "e.bS",
+      "group": 8,
+      "opcode": 4,
+      "frame": "FF 08 02 04 <value>",
+      "parameters": [
+        {
+          "name": "value",
+          "type": "u8",
+          "values": {
+            "0": "unmute",
+            "1": "mute"
+          }
+        }
+      ],
+      "summary_fr": "Coupe/restaure l’ampli pendant les kits d’instruments (GIGA).",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/a/h.java:137,144",
+        "controller/a/a.java:1161,1168"
+      ],
+      "notes": [
+        "Coupe l'ampli pendant les kits d'instruments (anti-feedback GIGA)."
+      ]
+    },
+    {
+      "id": "CURRENT_MODE_TONE",
+      "ordinal": 149,
+      "field_1516": "e.bT",
+      "group": 10,
+      "opcode": 218,
+      "frame": "FF 0A 03 DA 00 06",
+      "parameters": [],
+      "summary_fr": "Current Mode Tone",
+      "frame_confidence": "high",
+      "k450_usage": "giga_or_party",
+      "k450_support_confidence": "low",
+      "response": "TONE_EQ_VALUE",
+      "referenced_in_app_code_1516": true,
+      "used_at": [
+        "controller/party/ToneActivity.java:52"
+      ],
+      "notes": [
+        "Lit les valeurs de tonalité/EQ (GIGA)."
+      ]
+    },
+    {
+      "id": "UNKNOWN_COMMAND",
+      "ordinal": 150,
+      "field_1516": "e.bU",
+      "group": null,
+      "opcode": null,
+      "frame": "",
+      "parameters": [],
+      "summary_fr": "Commande sentinelle inconnue (aucun octet émis).",
+      "frame_confidence": "high",
+      "k450_usage": "declared_unused_or_unverified",
+      "k450_support_confidence": "low",
+      "response": null,
+      "referenced_in_app_code_1516": false,
+      "sentinel": true
+    }
+  ]
+}

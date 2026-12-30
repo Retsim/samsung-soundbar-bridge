@@ -1,0 +1,64 @@
+# Example Home Assistant scripts.
+# Entity IDs are stable (MQTT discovery object_id with default node_id "soundbar").
+# `media_player.soundbar` is the Music Assistant player (rename to your MA entity).
+
+script:
+  soundbar_prepare_music:
+    alias: "Soundbar: prepare Bluetooth output"
+    mode: single
+    sequence:
+      - action: button.press
+        target:
+          entity_id: button.soundbar_prepare_bluetooth
+      # button.press is fire-and-forget over MQTT: wait for the A2DP link.
+      - wait_template: >-
+          {{ (state_attr('sensor.soundbar_state', 'bluetooth_connected') | default(false))
+             and not (state_attr('sensor.soundbar_state', 'bridge_standby') | default(false)) }}
+        timeout: "00:00:15"
+        continue_on_timeout: false
+
+  soundbar_play_media:
+    alias: "Soundbar: play media via Music Assistant"
+    mode: single
+    fields:
+      media_content_id:
+        description: MA URI (Spotify, radio, library item...)
+      media_content_type:
+        description: Music Assistant media type (music, playlist, radio...)
+        default: music
+    sequence:
+      - action: script.soundbar_prepare_music
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.soundbar
+        data:
+          media_content_id: "{{ media_content_id }}"
+          media_content_type: "{{ media_content_type }}"
+
+  soundbar_resume_music:
+    alias: "Soundbar: resume Music Assistant"
+    mode: single
+    sequence:
+      - action: button.press
+        target:
+          entity_id: button.soundbar_start_music
+
+  soundbar_return_to_tv:
+    alias: "Soundbar: return to TV (D.IN)"
+    mode: single
+    sequence:
+      - action: media_player.media_pause
+        target:
+          entity_id: media_player.soundbar
+      # The controller also pauses MA and releases A2DP; both calls are idempotent.
+      - action: button.press
+        target:
+          entity_id: button.soundbar_return_to_tv
+
+  soundbar_power_off:
+    alias: "Soundbar: power off"
+    mode: single
+    sequence:
+      - action: button.press
+        target:
+          entity_id: button.soundbar_power_off

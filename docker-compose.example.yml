@@ -1,0 +1,61 @@
+# Example Docker Compose for Home Assistant Container on Linux.
+#
+# Prerequisites on the host:
+#   * BlueZ running and the soundbar paired once (bluetoothctl).
+#   * A dedicated Bluetooth Classic dongle (the bridge never starts bluetoothd).
+#   * PipeWire/PulseAudio + Sendspin Bluetooth Bridge already handle A2DP,
+#     or you accept managing BlueZ/A2DP separately for first tests.
+#   * MQTT broker reachable from this container.
+#
+# Create ./config/config.toml from examples/config.toml and a .env file:
+#   SSB_MQTT_PASSWORD=...
+#   SSB_MA_TOKEN=...
+#   DBUS_GROUP_GID=...   # optional, host GID of group owning /run/dbus/system_bus_socket
+
+services:
+  samsung-soundbar-bridge:
+    build: .
+    image: ghcr.io/your-github-user/samsung-soundbar-bridge:latest
+    container_name: samsung-soundbar-bridge
+    restart: unless-stopped
+    init: true
+    # host networking is optional; it makes a broker on 127.0.0.1 reachable.
+    # network_mode: host
+    # Keep the default Docker capability set: the entrypoint uses it briefly
+    # (root -> appuser) to grant the single ambient CAP_NET_RAW needed by
+    # RFCOMM, then runs unprivileged.  Do NOT add `user:` or `cap_drop: ALL`.
+    # Uncomment if /run/dbus/system_bus_socket is not world-accessible:
+    # group_add:
+    #   - "${DBUS_GROUP_GID:?set DBUS_GROUP_GID in .env}"
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./config:/config
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+    environment:
+      SSB_CONFIG: /config/config.toml
+      SSB_MQTT_PASSWORD: ${SSB_MQTT_PASSWORD:-}
+      SSB_MA_TOKEN: ${SSB_MA_TOKEN:-}
+      TZ: ${TZ:-Europe/Paris}
+    healthcheck:
+      test: ["CMD", "samsung-soundbar-bridge", "--config", "/config/config.toml", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# If your MQTT broker runs in another Compose project, attach this service to
+# that project's network instead of using host networking, for example:
+#
+# networks:
+#   default:
+#     name: homeassistant
+#     external: true

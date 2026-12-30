@@ -1,0 +1,33 @@
+# Optional defense-in-depth automations. The controller already pauses Music
+# Assistant and releases A2DP when the bar reports an external source, but these
+# make the behaviour explicit if you disable the controller-side side effects.
+
+- id: soundbar_pause_ma_on_external_source
+  alias: "Soundbar: pause Music Assistant when the bar leaves Bluetooth"
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: sensor.soundbar_active_source
+      from: "Bluetooth"
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.to_state.state not in ['unknown', 'unavailable', 'Bluetooth'] }}"
+  actions:
+    - action: media_player.media_pause
+      target:
+        entity_id: media_player.soundbar
+
+- id: soundbar_notify_reconnect_failure
+  alias: "Soundbar: notify when reconnect attempts are exhausted"
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.soundbar_stop_reason
+      to: "reconnect_failed"
+  actions:
+    - action: persistent_notification.create
+      data:
+        title: "Soundbar Bluetooth"
+        message: >-
+          Reconnection to the soundbar failed. Check power, range and the
+          Bluetooth adapter, then press "Reconnect" from a new explicit request.
