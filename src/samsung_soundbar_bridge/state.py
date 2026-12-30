@@ -124,6 +124,13 @@ class ErrorEvent:
     message: str
 
 
+@dataclass(frozen=True, slots=True)
+class IntentCancelled:
+    """An explicit music preparation failed before intent could be fulfilled."""
+
+    reason: str = DisconnectReason.RECONNECT_FAILED.value
+
+
 Event = (
     Startup
     | ConnectRequested
@@ -137,6 +144,7 @@ Event = (
     | ExplicitDisconnect
     | ShutdownEvent
     | ErrorEvent
+    | IntentCancelled
 )
 
 
@@ -326,7 +334,7 @@ class SoundbarStateMachine:
                     if event.external
                     else DisconnectReason.SOURCE_SELECTED.value
                 ),
-                manual_override=True if event.external else s.manual_override,
+                manual_override=True,
                 reconnect_attempt=0,
                 last_error=None,
             )
@@ -460,6 +468,19 @@ class SoundbarStateMachine:
                 manual_override=True,
             )
 
+        if isinstance(event, IntentCancelled):
+            changes: dict[str, Any] = {
+                "playback_intent": PlaybackIntent.IDLE,
+                "manual_override": True,
+                "stop_reason": event.reason,
+                "reconnect_attempt": 0,
+                "streaming": False,
+            }
+            if s.state not in {SystemState.EXTERNAL_SOURCE, SystemState.STANDBY, SystemState.DISCONNECTED}:
+                # SPP may still be up; report a safe connected/idle state, not a lie about the link.
+                changes["state"] = SystemState.CONNECTED if s.spp_connected else SystemState.DISCONNECTED
+            return self._set(**changes)
+
         if isinstance(event, ErrorEvent):
             return self._set(last_error=event.message)
 
@@ -562,6 +583,7 @@ __all__ = [
     "ErrorEvent",
     "Event",
     "ExplicitDisconnect",
+    "IntentCancelled",
     "PlaybackIntent",
     "PowerOffEvent",
     "PowerState",

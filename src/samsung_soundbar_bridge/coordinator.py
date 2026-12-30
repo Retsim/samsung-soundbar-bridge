@@ -18,6 +18,7 @@ from .state import (
     DisconnectReason,
     ErrorEvent,
     ExplicitDisconnect,
+    IntentCancelled,
     PlaybackIntent,
     PowerOffEvent,
     ReconnectExhausted,
@@ -368,6 +369,7 @@ class Coordinator:
                 if self.config.automation.switch_source_to_a2dp_on_music:
                     result = await self._switch_source_local(p.Source.MOBILE)
                     if result.source != int(p.Source.MOBILE):
+                        self.state_machine.apply(IntentCancelled("source_refused"))
                         self._handle_error(
                             f"Soundbar refused Bluetooth source (reported {p.source_label(result.source)})"
                         )
@@ -389,6 +391,7 @@ class Coordinator:
                         logger.warning(
                             "A2DP link was not confirmed ready within %.1fs", self.config.sendspin.wake_timeout
                         )
+                        self.state_machine.apply(IntentCancelled("audio_not_ready"))
                         self._handle_error("Bluetooth audio output was not confirmed by the Sendspin bridge")
                         return False
                 await self._notify()
@@ -396,6 +399,7 @@ class Coordinator:
                 return True
             except Exception as exc:
                 logger.warning("Music preparation failed: %s", exc)
+                self.state_machine.apply(IntentCancelled("preparation_failed"))
                 self._handle_error(f"Music preparation failed: {exc}")
                 return False
 
@@ -486,6 +490,7 @@ class Coordinator:
             await self._notify()
             ok = await self._ensure_spp_for_action(allow_bridge_wake=True)
             if not ok:
+                self.state_machine.apply(ReconnectExhausted("Unable to connect to the soundbar"))
                 self._handle_error("Unable to connect to the soundbar")
                 return False
             await self._publish_bridge_commands(self.sendspin.explicit_reconnect_commands())
