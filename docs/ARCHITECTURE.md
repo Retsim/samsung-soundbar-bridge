@@ -270,10 +270,10 @@ Commands used: `players/cmd/pause`, `players/cmd/stop`, `players/cmd/play` (resu
 
 ### 6.4 Zero-config discovery and credentials
 
-- **MQTT broker**: default `127.0.0.1:1883` with host networking in Compose. Anonymous if the broker allows it; otherwise put `[mqtt] username/password` in `config.toml`. MQTT authentication protects both the HA control topics and the Sendspin topics; there is no separate Sendspin token.
+- **MQTT broker**: default `127.0.0.1:1883` with host networking in Compose. Anonymous if the broker allows it; otherwise set `SSB_MQTT_USERNAME`/`SSB_MQTT_PASSWORD` directly in Compose. Secrets stay in the local `docker-compose.yml`; no `.env`. MQTT authentication protects both the HA control topics and the Sendspin topics; there is no separate Sendspin token.
 - **Soundbar MAC**: auto-detected at startup from paired `org.bluez.Device1` objects via host D-Bus (`discovery.py`); explicit `[bluetooth] mac` wins and is required if several paired soundbars match.
 - **Sendspin player**: auto-detected over MQTT discovery as above; if none is found, SPP control still works and A2DP readiness confirmation is skipped.
-- **Music Assistant**: optional and disabled by default; no token is mandatory. When disabled, the HA automation example pauses `media_player.soundbar` on external source/power-off. Enabling the optional API requires a long-lived MA token in `config.toml` (no MA environment variable can provide this for an external container).
+- **Music Assistant**: mandatory in the Docker setup. Its API needs a long-lived MA token and the MA player ID, passed directly as `SSB_MA_TOKEN` / `SSB_MA_PLAYER_ID` in the Compose environment (no `.env`, no config file). No MA environment variable can provide this token automatically to an external container; it is created in MA UI → Settings → Profile → Security.
 
 ## 8. Known gaps / next engineering steps
 

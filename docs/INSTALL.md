@@ -50,57 +50,49 @@ getent group messagebus   # typical group allowed to use the system bus
 - No `group_add` or `.env` setting is required: the container entrypoint starts as root, joins the group that owns the mounted `/run/dbus/system_bus_socket`, grants the single ambient `CAP_NET_RAW` capability needed by RFCOMM, then immediately drops to the unprivileged `appuser` (UID/GID 1000). Docker's default capability set already contains `NET_RAW`; do **not** set `user:` or `cap_drop: ALL` in Compose. No `privileged: true`, no `NET_ADMIN`.
 - Make `./config` readable by UID 1000 if you use a config file: `sudo chown -R 1000:1000 ./config` (or `chmod 644 config.toml`).
 
-## 4. Configure (optional)
+## 4. Configure in Compose (no `.env`, no config file)
 
-**Zero-config defaults work without any file** (assuming an anonymous MQTT broker on the same host and one paired Samsung soundbar):
+All settings are ordinary environment variables written directly in `docker-compose.yml`. Music Assistant is **mandatory**:
 
-- MQTT: `127.0.0.1:1883`, no credentials (Compose uses `network_mode: host`);
-- Bluetooth MAC: auto-detected from the host's paired BlueZ devices;
-- Sendspin player ID: auto-detected from Sendspin Bluetooth Bridge's retained Home Assistant MQTT discovery, matched by the soundbar's Bluetooth MAC;
-- Music Assistant HTTP control: disabled (the example HA automation pauses `media_player` instead).
+```yaml
+    environment:
+      SSB_APP_NODE_ID: "soundbar"
+      SSB_APP_NAME: "Soundbar Salon"
+      SSB_APP_MODEL: "HW-K450"
+      SSB_LOG_LEVEL: "INFO"
 
-Create `config/config.toml` only if you need an override:
+      SSB_MQTT_HOST: "127.0.0.1"
+      SSB_MQTT_PORT: "1883"
+      SSB_MQTT_USERNAME: "CHANGE_ME_MQTT_USER"
+      SSB_MQTT_PASSWORD: "CHANGE_ME_MQTT_PASSWORD"
+      SSB_DISCOVERY_PREFIX: "homeassistant"
 
-```bash
-mkdir -p config
-cp examples/config.toml config/config.toml   # all keys are optional and commented
-$EDITOR config/config.toml
+      SSB_BT_MAC: ""                  # empty = auto-detect paired Samsung soundbar in BlueZ
+      SSB_SENDSPIN_PLAYER_ID: ""      # empty = auto-detect via Sendspin MQTT discovery
+
+      SSB_MA_URL: "http://127.0.0.1:8095"
+      SSB_MA_TOKEN: "CHANGE_ME_MA_TOKEN"
+      SSB_MA_PLAYER_ID: "CHANGE_ME_MA_PLAYER_ID"
 ```
 
-Typical overrides:
+Only the `CHANGE_ME_*` values need editing:
 
-- **MQTT authentication** (if your broker requires it):
-  ```toml
-  [mqtt]
-  username = "my-user"
-  password = "my-password"
-  ```
-  This is the normal place for the password; no `.env` is needed. The file is mounted in the container, is not committed (`.gitignore`), and secrets are excluded from object representations/logs. You may still use `SSB_MQTT_PASSWORD` instead if you prefer.
-- **Explicit soundbar MAC** (if auto-detection finds several paired soundbars, or no D-Bus access):
-  ```toml
-  [bluetooth]
-  mac = "AA:BB:CC:DD:EE:FF"
-  ```
-- **Explicit Sendspin player ID** (only if you do not want MQTT auto-detection):
-  ```toml
-  [sendspin]
-  auto_detect = false
-  player_id = "soundbar"
-  ```
-- **Music Assistant HTTP control** (optional; required only for `button.soundbar_start_music` and for the controller itself to pause MA):
-  ```toml
-  [music_assistant]
-  enabled = true
-  url = "http://127.0.0.1:8095"
-  player_id = "soundbar"
-  token = "long-lived-token-from-MA-profile-security"
-  ```
-  Without it, add the HA automation from `examples/homeassistant/automations.yaml` so HA pauses `media_player.soundbar` when the bar leaves Bluetooth.
+- MQTT credentials: if the broker allows anonymous, leave username/password empty. Otherwise use the existing broker user/password (same values as Zigbee2MQTT/HA MQTT if applicable).
+- Music Assistant token: MA UI → **Settings → Profile → Security → long-lived access tokens**.
+- `SSB_MA_PLAYER_ID`: the Music Assistant player ID of the soundbar (the `entity_id` suffix of its `media_player`, e.g. `soundbar`, or the player ID shown in MA's player URL/settings). Startup fails with a clear message if the token or player ID is missing.
 
-Validate a configuration file explicitly:
+What stays automatic:
+
+- **Soundbar MAC**: detected from the host's paired BlueZ devices (`[Samsung] Soundbar…`, `HW-K450…`). Set `SSB_BT_MAC` only if several paired soundbars match, or if you disable auto-detection.
+- **Sendspin player ID**: Sendspin Bluetooth Bridge's retained HA discovery is matched on the soundbar MAC; its `state_topic = sendspin/<player_id>/state` gives the ID and command prefix. Set `SSB_SENDSPIN_PLAYER_ID` only to bypass detection.
+- **D-Bus socket group**: the entrypoint joins the socket's owning group automatically; no `group_add`.
+
+A TOML file (`config/config.toml`) is still supported for non-Docker development (`SSB_CONFIG=...`), but the Docker image and Compose do not need one. To validate the Compose environment without starting the long-running service:
 
 ```bash
-docker compose run --rm samsung-soundbar-bridge --config /config/config.toml --check-config
+docker compose run --rm samsung-soundbar-bridge samsung-soundbar-bridge --check-config
+# or simply check env resolution without Docker:
+SSB_MA_TOKEN=... SSB_MA_PLAYER_ID=... samsung-soundbar-bridge --check-config
 ```
 
 ## 5. Start with Docker Compose
@@ -133,7 +125,7 @@ Health:
 ```bash
 docker inspect --format '{{.State.Health.Status}}' samsung-soundbar-bridge
 # or
-docker compose exec samsung-soundbar-bridge samsung-soundbar-bridge --config /config/config.toml --healthcheck
+docker compose exec samsung-soundbar-bridge samsung-soundbar-bridge --healthcheck
 ```
 
 ## 6. Home Assistant discovery
@@ -179,7 +171,7 @@ If you do not want Sendspin Bluetooth Bridge:
 python3.13 -m venv .venv
 . .venv/bin/activate
 pip install -e .
-SSB_CONFIG=./config/config.toml samsung-soundbar-bridge
+SSB_MA_TOKEN=... SSB_MA_PLAYER_ID=... SSB_CONFIG=./config/config.toml samsung-soundbar-bridge
 ```
 
 On the host, install the `samsung-soundbar-bridge` systemd service if desired; run as a user in the `messagebus` group or with `AmbientCapabilities=CAP_NET_RAW` (and no `bluetoothd` management).

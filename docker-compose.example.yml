@@ -1,24 +1,12 @@
-# Minimal Docker Compose for Home Assistant Container on Linux.
-#
-# No .env, no mandatory settings, no secrets in Compose:
-#   * /config/config.toml is optional. Without it the bridge uses defaults:
-#     MQTT on 127.0.0.1:1883 (anonymous), soundbar MAC auto-detected from the
-#     paired BlueZ devices, Sendspin player auto-detected from MQTT discovery,
-#     Music Assistant API disabled.
-#   * If your MQTT broker needs a username/password (or the soundbar is not
-#     auto-detected), put those values in ./config/config.toml. Examples:
-#         [mqtt]
-#         username = "zigbee2mqtt"
-#         password = "secret"
-#   * Docker host networking makes a broker on the same host reachable at
-#     127.0.0.1. Change mqtt.host in config.toml if the broker is elsewhere.
+# Docker Compose for Home Assistant Container on Linux.
+# All settings are direct environment values below: no .env file, no config file.
 #
 # Host prerequisites:
 #   * BlueZ running, soundbar paired once on the host (bluetoothctl pair/trust).
 #   * BlueZ D-Bus socket at /run/dbus/system_bus_socket (mounted below).
-#   * Optional: Sendspin Bluetooth Bridge for A2DP/Music Assistant playback.
-#   * Optional: Music Assistant HTTP API token in config.toml if you want the
-#     bridge itself to pause/play MA (otherwise use the HA automation example).
+#   * MQTT broker reachable on 127.0.0.1:1883 (host networking) or set SSB_MQTT_HOST.
+#   * Sendspin Bluetooth Bridge (separate existing container) for A2DP + Music Assistant.
+#   * Music Assistant on 127.0.0.1:8095 (or set SSB_MA_URL).
 
 services:
   samsung-soundbar-bridge:
@@ -34,11 +22,36 @@ services:
     tmpfs:
       - /tmp
     volumes:
-      # Optional config file; the directory may be empty (zero-config defaults).
-      - ./config:/config
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+    environment:
+      # Home Assistant device/entity prefix (entity IDs select.soundbar_source, ...)
+      SSB_APP_NODE_ID: "soundbar"
+      SSB_APP_NAME: "Soundbar Salon"
+      SSB_APP_MODEL: "HW-K450"
+      SSB_LOG_LEVEL: "INFO"
+
+      # MQTT broker (existing instance). Leave username/password empty for anonymous.
+      SSB_MQTT_HOST: "127.0.0.1"
+      SSB_MQTT_PORT: "1883"
+      SSB_MQTT_USERNAME: "CHANGE_ME_MQTT_USER"
+      SSB_MQTT_PASSWORD: "CHANGE_ME_MQTT_PASSWORD"
+      SSB_DISCOVERY_PREFIX: "homeassistant"
+
+      # Soundbar Bluetooth MAC. Leave empty to auto-detect the paired Samsung soundbar.
+      SSB_BT_MAC: ""
+
+      # Sendspin Bluetooth Bridge player ID. Leave empty to auto-detect via MQTT discovery
+      # (matched on the soundbar Bluetooth MAC).
+      SSB_SENDSPIN_PLAYER_ID: ""
+
+      # Music Assistant (mandatory in this setup): long-lived token from MA UI
+      # Settings -> Profile -> Security, and the MA player ID of the soundbar.
+      SSB_MA_URL: "http://127.0.0.1:8095"
+      SSB_MA_TOKEN: "CHANGE_ME_MA_TOKEN"
+      SSB_MA_PLAYER_ID: "CHANGE_ME_MA_PLAYER_ID"
+
     healthcheck:
-      test: ["CMD", "samsung-soundbar-bridge", "--config", "/config/config.toml", "--healthcheck"]
+      test: ["CMD", "samsung-soundbar-bridge", "--healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 15s

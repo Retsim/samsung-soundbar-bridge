@@ -1,13 +1,11 @@
 # Samsung Soundbar Bridge — minimal example configuration.
 #
-# Everything here is optional: an empty file (or no file at all in Docker)
-# uses zero-config defaults:
+# Docker Compose uses environment variables directly (no config file).
+# This TOML is for non-Docker / dev runs.  Music Assistant is mandatory.
+# Everything else has defaults:
 #   * MQTT 127.0.0.1:1883, anonymous;
 #   * soundbar MAC auto-detected from the host's paired BlueZ devices;
-#   * Sendspin player auto-detected from Sendspin Bluetooth Bridge MQTT discovery;
-#   * Music Assistant HTTP control disabled.
-#
-# Put MQTT credentials here (not in a .env file) if your broker requires them.
+#   * Sendspin player auto-detected from Sendspin Bluetooth Bridge MQTT discovery.
 
 [app]
 node_id = "soundbar"          # stable prefix for HA entities/topics (select.soundbar_source, ...)
@@ -36,11 +34,12 @@ model = "HW-K450"
 # player_id = ""              # set only to bypass auto-detection
 # wake_timeout = 12
 
-# [music_assistant]          # optional: lets the bridge itself pause/resume MA.
-# enabled = false             # if false, the HA automation example pauses MA instead.
-# url = "http://127.0.0.1:8095"
-# player_id = "soundbar"
-# token = "long-lived MA token"   # create in MA UI; or use optional SSB_MA_TOKEN env var
+# Music Assistant is mandatory for normal operation (pause/play via MA API).
+[music_assistant]
+enabled = true
+url = "http://127.0.0.1:8095"
+player_id = "CHANGE_ME_MA_PLAYER_ID"
+token = "CHANGE_ME_MA_TOKEN"      # MA UI -> Settings -> Profile -> Security -> long-lived token
 # timeout = 5
 
 # [soundbar]

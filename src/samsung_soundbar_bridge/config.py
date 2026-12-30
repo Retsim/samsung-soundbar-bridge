@@ -86,7 +86,7 @@ class SendspinConfig:
 
 @dataclass(frozen=True, slots=True)
 class MusicAssistantConfig:
-    enabled: bool = False
+    enabled: bool = True
     url: str = "http://127.0.0.1:8095"
     player_id: str = ""
     token: str = field(default="", repr=False)
@@ -147,8 +147,15 @@ class Config:
                 )
             if not (self.sendspin.player_id or self.sendspin.command_topic_prefix):
                 raise ConfigError("sendspin.player_id is required to derive the command topic prefix")
-        if self.music_assistant.enabled and not self.music_assistant.player_id:
-            raise ConfigError("music_assistant.player_id is required when music_assistant.enabled=true")
+        if self.music_assistant.enabled:
+            if not self.music_assistant.player_id:
+                raise ConfigError(
+                    "music_assistant.player_id is required (set SSB_MA_PLAYER_ID in Compose or [music_assistant] player_id)"
+                )
+            if not self.music_assistant.token:
+                raise ConfigError(
+                    "music_assistant.token is required (set SSB_MA_TOKEN in Compose or [music_assistant] token)"
+                )
         if self.reconnect.max_attempts < 0:
             raise ConfigError("reconnect.max_attempts must be >= 0")
         if not self.reconnect.backoff_seconds:
@@ -243,13 +250,13 @@ def load_config(
     rc = _section(raw, "reconnect")
     auto = _section(raw, "automation")
 
-    node_id = str(app.get("node_id", "soundbar"))
-    topic_prefix = str(mqtt.get("topic_prefix", f"samsung_soundbar/{node_id}"))
+    node_id = str(environ.get("SSB_APP_NODE_ID", app.get("node_id", "soundbar")))
+    topic_prefix = str(environ.get("SSB_TOPIC_PREFIX", mqtt.get("topic_prefix", f"samsung_soundbar/{node_id}")))
 
     app_cfg = AppConfig(
         node_id=node_id,
-        name=str(app.get("name", "Samsung Soundbar")),
-        model=str(app.get("model", "HW-K450")),
+        name=str(environ.get("SSB_APP_NAME", app.get("name", "Samsung Soundbar"))),
+        model=str(environ.get("SSB_APP_MODEL", app.get("model", "HW-K450"))),
         log_level=str(environ.get("SSB_LOG_LEVEL", app.get("log_level", "INFO"))).upper(),
         healthcheck_file=str(app.get("healthcheck_file", "/tmp/samsung-soundbar-bridge.heartbeat")),
     )
@@ -260,10 +267,10 @@ def load_config(
         port=_int(environ.get("SSB_MQTT_PORT", mqtt.get("port", 1883)), "mqtt.port"),
         username=str(environ.get("SSB_MQTT_USERNAME", mqtt.get("username", ""))),
         password=password,
-        tls=_bool(mqtt.get("tls", False), "mqtt.tls"),
-        discovery_prefix=str(mqtt.get("discovery_prefix", "homeassistant")),
+        tls=_bool(environ.get("SSB_MQTT_TLS", mqtt.get("tls", False)), "mqtt.tls"),
+        discovery_prefix=str(environ.get("SSB_DISCOVERY_PREFIX", mqtt.get("discovery_prefix", "homeassistant"))),
         topic_prefix=topic_prefix,
-        client_id=str(mqtt.get("client_id", "samsung-soundbar-bridge")),
+        client_id=str(environ.get("SSB_MQTT_CLIENT_ID", mqtt.get("client_id", "samsung-soundbar-bridge"))),
         keepalive=_int(mqtt.get("keepalive", 30), "mqtt.keepalive"),
     )
 
@@ -290,7 +297,7 @@ def load_config(
         ),
     )
 
-    player_id = str(ss.get("player_id", ""))
+    player_id = str(environ.get("SSB_SENDSPIN_PLAYER_ID", ss.get("player_id", "")))
     ss_cfg = SendspinConfig(
         enabled=_bool(ss.get("enabled", True), "sendspin.enabled"),
         player_id=player_id,
@@ -303,10 +310,10 @@ def load_config(
 
     token_env = str(ma.get("token_env", "SSB_MA_TOKEN"))
     ma_cfg = MusicAssistantConfig(
-        enabled=_bool(ma.get("enabled", False), "music_assistant.enabled"),
+        enabled=_bool(environ.get("SSB_MA_ENABLED", ma.get("enabled", True)), "music_assistant.enabled"),
         url=str(environ.get("SSB_MA_URL", ma.get("url", "http://127.0.0.1:8095"))),
         player_id=str(environ.get("SSB_MA_PLAYER_ID", ma.get("player_id", player_id if ss_cfg.enabled else ""))),
-        token=str(environ.get("SSB_MA_TOKEN", environ.get(token_env, ""))),
+        token=str(environ.get("SSB_MA_TOKEN", environ.get(token_env, str(ma.get("token", ""))))),
         timeout=_float(ma.get("timeout", 5.0), "music_assistant.timeout"),
     )
 

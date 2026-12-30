@@ -97,18 +97,17 @@ Run the simulator-backed test suite or build an offline demo with `SimulatedSoun
    trust AA:BB:CC:DD:EE:FF
    ```
 2. Copy [`docker-compose.example.yml`](docker-compose.example.yml) to `docker-compose.yml`; replace the GHCR image with your build or `.` for local build.
-3. Start (no `.env` and no mandatory configuration):
+3. Edit the `environment:` block directly in `docker-compose.yml` — no `.env` and no config file:
+   - `SSB_MQTT_HOST` / `SSB_MQTT_USERNAME` / `SSB_MQTT_PASSWORD` (or leave empty for an anonymous local broker);
+   - `SSB_MA_URL` / **`SSB_MA_TOKEN`** / **`SSB_MA_PLAYER_ID`** — Music Assistant is mandatory; the token is created in MA UI → Settings → Profile → Security;
+   - `SSB_BT_MAC` can stay empty: the MAC is auto-detected from the host's paired BlueZ devices;
+   - `SSB_SENDSPIN_PLAYER_ID` can stay empty: it is auto-detected from Sendspin Bluetooth Bridge's retained HA MQTT discovery using the soundbar Bluetooth MAC.
+4. Start:
    ```bash
-   mkdir -p config                 # config/config.toml is optional
    docker compose up -d --build
    docker compose logs -f samsung-soundbar-bridge
    ```
-   With the defaults:
-   - MQTT is `127.0.0.1:1883` (Compose uses host networking) and anonymous;
-   - the **soundbar MAC is auto-detected** from the host's paired BlueZ devices (`[Samsung] Soundbar…`, `HW-K450…`);
-   - the **Sendspin player ID is auto-detected** from Sendspin Bluetooth Bridge's retained Home Assistant MQTT discovery (matched by the soundbar's Bluetooth MAC). If Sendspin BT Bridge is not running, the bridge still provides SPP control and skips A2DP readiness confirmation;
-   - Music Assistant HTTP control is off (the example HA automation pauses `media_player` instead).
-4. Optional: copy [`examples/config.toml`](examples/config.toml) to `config/config.toml` only for overrides — typically MQTT `username`/`password` if your broker requires authentication, or an explicit `[bluetooth] mac` if auto-detection is ambiguous. **Secrets go in this file** (localhost, ignored by git), not in a Compose `.env`.
+   If Sendspin BT Bridge is not running, SPP control still works and A2DP readiness confirmation is skipped. Music Assistant is always used for pause/play/resume.
 5. In Home Assistant, MQTT Discovery creates a **Soundbar** device with `select.soundbar_source`, `binary_sensor.soundbar_bluetooth`, `sensor.soundbar_state`, buttons, etc. Music Assistant remains the only `media_player` for playback.
 
 See [`docs/INSTALL.md`](docs/INSTALL.md) for host preparation, permissions, BlueZ vs container boundaries and troubleshooting.
@@ -152,17 +151,23 @@ TOML file, see [`examples/config.toml`](examples/config.toml) for all keys and c
 | `[bluetooth]` | optional `mac` (auto-detected if empty), `auto_detect` (default true), `name_hint`, informational `adapter`, `spp_channels` |
 | `[soundbar]` | validated `sources`, timeouts, `ensure_bt_power_on_music`, optional `probe_source_on_stream_stop` |
 | `[sendspin]` | `enabled` (true), `auto_detect` (true), optional `player_id` override, optional topics, `wake_timeout`, `discovery_timeout` |
-| `[music_assistant]` | optional, **off by default**: `enabled`, `url`, `player_id`, `token` |
+| `[music_assistant]` | **required** (enabled by default): `url`, `player_id` (`SSB_MA_PLAYER_ID`), `token` (`SSB_MA_TOKEN`) |
 | `[reconnect]` | `max_attempts`, `backoff_seconds`, `unknown_disconnect` (`manual` default / `reconnect`) |
 | `[automation]` | `auto_connect_on_start` (**false**), pause/release policies |
 
-Only optional overrides remain environment variables; the default Compose file defines none:
+Docker configuration is done **entirely through environment variables set directly in `docker-compose.yml`** (no `.env`, no config file). The same variables can also be set in the shell for development; a TOML file remains supported for non-Docker use.
 
-- `SSB_MQTT_PASSWORD` (otherwise set `[mqtt] password` in `config.toml`)
-- `SSB_MA_TOKEN` (otherwise set `[music_assistant] token` in `config.toml`)
-- `SSB_MQTT_HOST`, `SSB_MQTT_PORT`, `SSB_MQTT_USERNAME`, `SSB_BT_MAC`, `SSB_MA_URL`, `SSB_MA_PLAYER_ID`, `SSB_LOG_LEVEL`, `SSB_CONFIG`.
+Required in Compose:
 
-About the “player ID”: Sendspin Bluetooth Bridge (a separate service) names its MQTT topics using its own player ID, e.g. `sendspin/<player_id>/state`. You do not need to know it: the bridge reads Sendspin's retained Home Assistant discovery message for the soundbar Bluetooth MAC and extracts `state_topic = sendspin/<player_id>/state` automatically. `bluetooth.mac` is only needed if several paired Samsung soundbars match; MQTT credentials are only needed if the broker rejects anonymous clients.
+- `SSB_MA_TOKEN` and `SSB_MA_PLAYER_ID` (Music Assistant is mandatory; startup fails with a clear error if either is missing).
+
+Optional overrides:
+
+- `SSB_MQTT_HOST` (default `127.0.0.1`), `SSB_MQTT_PORT`, `SSB_MQTT_USERNAME`, `SSB_MQTT_PASSWORD`, `SSB_MQTT_TLS`, `SSB_DISCOVERY_PREFIX` (default `homeassistant`), `SSB_TOPIC_PREFIX`, `SSB_MQTT_CLIENT_ID`;
+- `SSB_BT_MAC` (empty = auto-detect), `SSB_SENDSPIN_PLAYER_ID` (empty = auto-detect via MQTT discovery), `SSB_MA_URL` (default `http://127.0.0.1:8095`), `SSB_MA_ENABLED` (default `true`);
+- `SSB_APP_NODE_ID` (default `soundbar`), `SSB_APP_NAME`, `SSB_APP_MODEL`, `SSB_LOG_LEVEL`, `SSB_CONFIG`.
+
+About the “player ID”: Sendspin Bluetooth Bridge (a separate service) names its MQTT topics using its own player ID, e.g. `sendspin/<player_id>/state`. You do not need to know it: the bridge reads Sendspin's retained Home Assistant discovery message for the soundbar Bluetooth MAC and extracts `state_topic = sendspin/<player_id>/state` automatically. The Music Assistant player ID (`SSB_MA_PLAYER_ID`) is the MA player entity ID used for `players/cmd/pause|play`.
 
 ## MQTT topics
 

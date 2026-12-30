@@ -84,6 +84,7 @@ def test_env_overrides_mqtt_and_bt(tmp_path: Path):
             "SSB_MQTT_USERNAME": "user2",
             "SSB_BT_MAC": "11:22:33:44:55:66",
             "SSB_LOG_LEVEL": "debug",
+            "SSB_MA_TOKEN": "secret-ma",
         },
     )
     assert cfg.mqtt.host == "broker" and cfg.mqtt.port == 1884 and cfg.mqtt.username == "user2"
@@ -106,6 +107,8 @@ node_id = "soundbar"
 [bluetooth]
 mac = "AA:BB:CC:DD:EE:FF"
 [sendspin]
+enabled = false
+[music_assistant]
 enabled = false
 """,
     )
@@ -157,6 +160,8 @@ node_id = "soundbar"
 mac = ""
 [sendspin]
 enabled = true
+[music_assistant]
+enabled = false
 """,
     )
     cfg = load_config(path, env={})
@@ -181,12 +186,38 @@ enabled = false
         load_config(path, env={})
 
 
-def test_missing_config_allowed_for_zero_config_runtime(tmp_path: Path):
-    cfg = load_config(tmp_path / "missing.toml", env={}, allow_missing=True)
+def test_env_only_runtime_without_config_file(tmp_path: Path):
+    env = {
+        "SSB_MQTT_USERNAME": "mqtt-user",
+        "SSB_MQTT_PASSWORD": "mqtt-pass",
+        "SSB_MA_TOKEN": "ma-token",
+        "SSB_MA_PLAYER_ID": "ma-player",
+    }
+    cfg = load_config(tmp_path / "missing.toml", env=env, allow_missing=True)
     assert cfg.app.node_id == "soundbar"
     assert cfg.bluetooth.auto_detect is True
     assert cfg.sendspin.auto_detect is True
-    assert cfg.music_assistant.enabled is False
+    assert cfg.music_assistant.enabled is True
+    assert cfg.music_assistant.token == "ma-token"
+    assert cfg.music_assistant.player_id == "ma-player"
+    with pytest.raises(ConfigError, match="music_assistant.player_id"):
+        load_config(tmp_path / "missing.toml", env={}, allow_missing=True)
+    with pytest.raises(ConfigError, match="music_assistant.token"):
+        load_config(tmp_path / "missing.toml", env={"SSB_MA_PLAYER_ID": "p"}, allow_missing=True)
+
+
+def test_music_assistant_required_by_default(tmp_path: Path):
+    path = _write(
+        tmp_path,
+        """
+[app]
+node_id = "soundbar"
+""",
+    )
+    with pytest.raises(ConfigError, match="music_assistant.player_id"):
+        load_config(path, env={})
+    with pytest.raises(ConfigError, match="music_assistant.token"):
+        load_config(path, env={"SSB_MA_PLAYER_ID": "player-1"})
 
 
 def test_sendspin_auto_detect_disabled_requires_topics(tmp_path: Path):
@@ -237,6 +268,8 @@ enabled = false
 [bluetooth]
 mac = "AA:BB:CC:DD:EE:FF"
 [sendspin]
+enabled = false
+[music_assistant]
 enabled = false
 [reconnect]
 unknown_disconnect = "always"

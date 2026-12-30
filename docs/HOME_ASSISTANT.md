@@ -12,7 +12,7 @@ Entity IDs are explicit (`object_id` in discovery), so they do not depend on the
 | `select.soundbar_source` | `select` | `D.IN`, `Bluetooth`, `AUX`, `HDMI`, `USB` | direct SPP source selection; selecting `Bluetooth` runs the full music-preparation sequence (intent = music) |
 | `switch.soundbar_mute` | `switch` | `ON` / `OFF` | implemented as toggle + read-back; state is `OFF` until read |
 | `button.soundbar_prepare_bluetooth` | `button` | `PRESS` | connect SPP, ensure BT Power, select Mobile, wake A2DP via Sendspin, wait until ready; does **not** start playback |
-| `button.soundbar_start_music` | `button` | `PRESS` | prepare + `players/cmd/play` (resume current MA queue); present only when `[music_assistant] enabled = true` |
+| `button.soundbar_start_music` | `button` | `PRESS` | prepare + `players/cmd/play` (resume current MA queue); present with Music Assistant enabled (default/required) |
 | `button.soundbar_return_to_tv` | `button` | `PRESS` | pause MA, release A2DP, select `D.IN` |
 | `button.soundbar_power_off` | `button` | `PRESS` | pause MA, release A2DP, send `POWER`; no auto-retry |
 | `button.soundbar_reconnect` | `button` | `PRESS` | explicit SPP connect + Sendspin wake/reconnect; never changes source |
@@ -146,7 +146,7 @@ Recommended voice setup:
 
 ## 6. Automations
 
-By default (`[music_assistant] enabled = false`), the controller has no Music Assistant API token and therefore cannot pause MA itself. [`examples/homeassistant/automations.yaml`](../examples/homeassistant/automations.yaml) is then the normal way to pause `media_player.soundbar` when the bar leaves Bluetooth; the controller still releases A2DP through Sendspin and enforces manual priority. If you enable the optional Music Assistant API integration, the controller pauses MA itself and the automation becomes defense-in-depth. The automation file also creates a persistent notification when `sensor.soundbar_stop_reason` becomes `reconnect_failed`.
+Music Assistant API control is mandatory in the Docker setup (`SSB_MA_TOKEN` + `SSB_MA_PLAYER_ID`), so the controller pauses `media_player` itself when the bar leaves Bluetooth or powers off. [`examples/homeassistant/automations.yaml`](../examples/homeassistant/automations.yaml) adds defense-in-depth (pause on external source, notification on `reconnect_failed`). The automation file creates a persistent notification when `sensor.soundbar_stop_reason` becomes `reconnect_failed`.
 
 ## 7. MQTT debugging
 

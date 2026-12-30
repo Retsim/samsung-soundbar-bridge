@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         return _healthcheck(path, max_age=30.0)
 
     try:
-        config = load_config(args.config, allow_missing=not (args.check_config or args.dump_discovery))
+        config = load_config(args.config, allow_missing=True)
     except ConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2

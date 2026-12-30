@@ -18,6 +18,8 @@ name = "Soundbar Salon"
 mac = "AA:BB:CC:DD:EE:FF"
 [sendspin]
 enabled = false
+[music_assistant]
+enabled = false
 """,
         encoding="utf-8",
     )
