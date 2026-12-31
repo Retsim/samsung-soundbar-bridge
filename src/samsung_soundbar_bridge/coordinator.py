@@ -597,6 +597,25 @@ class Coordinator:
             )
         await self._notify()
         if (
+            before.bluetooth_connected
+            and before.streaming
+            and not state.bluetooth_connected
+            and not state.standby
+            and after.playback_intent == PlaybackIntent.MUSIC
+            and not after.manual_override
+        ):
+            # The A2DP link dropped while we were streaming.  The usual cause is
+            # the user changing source on the bar itself (D.IN, TV, ...); never
+            # let Sendspin auto-reconnect and steal the bar back from the user.
+            logger.info(
+                "A2DP link lost while streaming: manual takeover (pause MA and release Sendspin A2DP)"
+            )
+            self._cancel_retry()
+            self.state_machine.apply(SppDisconnected(cause="manual", allow_reconnect=False))
+            await self._notify()
+            self._spawn(self._manual_takeover_side_effects(), name="a2dp-loss-takeover")
+            return
+        if (
             self.config.soundbar.probe_source_on_stream_stop
             and before.streaming
             and not after.streaming
@@ -723,10 +742,12 @@ class Coordinator:
 
     async def _pause_and_release(self, *, pause_ma: bool | None = None) -> None:
         should_pause = self.config.automation.pause_ma_on_external_source if pause_ma is None else pause_ma
-        if should_pause:
-            await self.music_assistant.pause()
+        # Release A2DP first so Sendspin cannot outrun us and reconnect the bar
+        # while we are still waiting for the Music Assistant pause call.
         if self.config.automation.release_audio_on_external_source:
             await self._publish_bridge_commands(self.sendspin.release_commands())
+        if should_pause:
+            await self.music_assistant.pause()
 
     async def _manual_takeover_side_effects(self) -> None:
         await self._pause_and_release()

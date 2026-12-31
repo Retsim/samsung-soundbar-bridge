@@ -365,6 +365,27 @@ async def test_sendspin_telemetry_updates_and_unavailable(runtime_factory, tmp_p
 
 
 @pytest.mark.asyncio
+async def test_a2dp_loss_while_streaming_does_manual_takeover_and_releases(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await _prepare_playing(rt)
+    # User switches the bar to D.IN: its A2DP link drops while MA is streaming.
+    rt.sendspin.handle_state_payload(json.dumps({"bluetooth_connected": False, "audio_streaming": False}))
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    assert await wait_until(
+        lambda: (
+            rt.coordinator.snapshot.manual_override is True
+            and rt.coordinator.snapshot.playback_intent == PlaybackIntent.IDLE
+            and rt.ma.paused >= 1
+            and ("set_standby", "ON") in rt.bridge_commands
+        )
+    )
+    snap = rt.coordinator.snapshot
+    assert snap.state == SystemState.DISCONNECTED
+    assert snap.stop_reason == DisconnectReason.MANUAL_INTERVENTION.value
+    assert snap.streaming is False
+
+
+@pytest.mark.asyncio
 async def test_optional_source_probe_after_stream_stop_detects_external_source(runtime_factory, tmp_path: Path):
     from dataclasses import replace
 
