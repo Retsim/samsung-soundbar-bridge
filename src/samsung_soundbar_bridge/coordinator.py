@@ -556,15 +556,17 @@ class Coordinator:
     async def volume_up(self) -> None:
         if await self._ensure_spp_for_control():
             await self.driver.volume_up()
+            self._spawn(self._refresh_state_later(), name="refresh-volume")
 
     async def volume_down(self) -> None:
         if await self._ensure_spp_for_control():
             await self.driver.volume_down()
+            self._spawn(self._refresh_state_later(), name="refresh-volume")
 
     async def toggle_mute(self) -> None:
         if await self._ensure_spp_for_control():
             await self.driver.mute_toggle()
-            self._spawn(self._refresh_mute_later(), name="refresh-mute")
+            self._spawn(self._refresh_state_later(), name="refresh-mute")
 
     async def set_mute(self, muted: bool) -> bool:
         if not await self._ensure_spp_for_control():
@@ -576,13 +578,13 @@ class Coordinator:
                 return True
             await self.driver.mute_toggle()
             # The MUTE command has no dedicated acknowledgement: read the state.
-            self._spawn(self._refresh_mute_later(), name="refresh-mute")
+            self._spawn(self._refresh_state_later(), name="refresh-mute")
             return True
         except Exception as exc:
             logger.warning("Mute request failed: %s", exc)
             return False
 
-    async def _refresh_mute_later(self) -> None:
+    async def _refresh_state_later(self) -> None:
         await self._sleep(0.25)
         with contextlib.suppress(Exception):
             await self.refresh()

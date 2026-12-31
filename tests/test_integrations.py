@@ -170,6 +170,7 @@ def test_discovery_payloads_without_experimental_entities(tmp_path: Path):
     assert "sound_mode" not in by_object and "bass" not in by_object and "volume_number" not in by_object
     assert "music_play" not in by_object
     assert by_object["source"]["options"] == ["D.IN", "Bluetooth", "AUX", "HDMI", "USB"]
+    assert "none" in by_object["source"]["value_template"]
     assert by_object["source"]["command_topic"] == "samsung_soundbar/soundbar/cmd/source"
     assert by_object["mute"]["value_template"] == "{{ 'ON' if value_json.muted == true else 'OFF' }}"
     assert by_object["bluetooth"]["device_class"] == "connectivity"
