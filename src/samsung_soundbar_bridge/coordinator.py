@@ -804,6 +804,12 @@ class Coordinator:
                 result = await self._switch_source_local(p.Source.MOBILE)
                 if result.source == int(p.Source.MOBILE):
                     logger.info("Music streaming started: switched soundbar source to Bluetooth")
+                    if self.sendspin.enabled:
+                        # Switching the bar's source can make the bar page us
+                        # first (ACL role peripheral); BlueZ then registers no
+                        # A2DP sink.  Force a host-initiated disconnect/connect
+                        # so WirePlumber creates the Bluetooth audio sink again.
+                        await self._publish_bridge_commands([("reconnect", "PRESS")])
                 else:
                     logger.warning(
                         "Music streaming started but bar reported source %s",
