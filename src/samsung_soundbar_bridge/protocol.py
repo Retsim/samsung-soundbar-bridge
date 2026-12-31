@@ -26,7 +26,6 @@ from enum import IntEnum
 from typing import Final
 
 FRAME_START: Final[int] = 0xFF
-MAX_FRAME_DATA: Final[int] = 254  # LL is one byte and includes the opcode
 MAX_FRAME_LENGTH: Final[int] = 255
 
 # Command groups (families)
@@ -254,9 +253,6 @@ class FrameParser:
                 del buf[:1]
                 continue
             total = ll + 3
-            if total > MAX_FRAME_LENGTH + 3:
-                del buf[:1]
-                continue
             if len(buf) < total:
                 break
             data = bytes(buf[4:total])

@@ -32,6 +32,7 @@ from .state import (
     StreamingEvent,
     SystemState,
 )
+from .transport import classify_transport_error
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,6 @@ class Coordinator:
         self._retry_generation = 0
         self._local_source_depth = 0
         self._closed = False
-        self._last_local_source: int | None = None
         self._probe_source_active = False
         self._probe_source_result: p.SourceChanged | None = None
         self._op_lock = asyncio.Lock()
@@ -252,12 +252,6 @@ class Coordinator:
 
     # -- timeout / error helpers -------------------------------------------
 
-    @staticmethod
-    def _classify_exception(exc: BaseException) -> str:
-        from .transport import classify_transport_error
-
-        return classify_transport_error(exc)
-
     # -- SPP connection helpers --------------------------------------------
 
     async def _probe_after_connect(self) -> None:
@@ -295,7 +289,7 @@ class Coordinator:
             await self._connect_spp()
             return True
         except Exception as exc:
-            cause = self._classify_exception(exc)
+            cause = classify_transport_error(exc)
             logger.info("First SPP connection attempt failed (%s): %s", cause, exc)
         if allow_bridge_wake and self.sendspin.enabled:
             # A2DP/ACL reconnection can wake a bar whose Bluetooth Power option is
@@ -324,7 +318,6 @@ class Coordinator:
 
     async def _switch_source_local(self, source: int | p.Source, *, timeout: float | None = None) -> p.SourceChanged:
         self._local_source_depth += 1
-        self._last_local_source = int(source)
         try:
             return await self.driver.switch_source(source, timeout=timeout)
         finally:
@@ -445,7 +438,7 @@ class Coordinator:
                 # Do not reconnect intrusively just to switch source.  The bar may
                 # already be on TV / off; record the requested source as estimated.
                 self.state_machine.apply(SourceEvent(source=int(src), external=False))
-                self.state_machine.update_audio(source=int(src), source_confirmed=False)
+                self.state_machine.update_source_estimate(int(src))
                 await self._notify()
                 logger.info("SPP not connected; %s recorded as desired source only", p.source_label(src))
                 return True

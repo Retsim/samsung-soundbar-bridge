@@ -253,7 +253,7 @@ Commands used: `players/cmd/pause`, `players/cmd/stop`, `players/cmd/play` (resu
 ### 6.3 Home Assistant MQTT Discovery
 
 - Discovery topic: `<discovery_prefix>/<component>/samsung_soundbar_<node_id>/<object_id>/config`, retained.
-- `object_id = soundbar_<object_id>` gives stable entity IDs independent of dashboard language or device name.
+- `default_entity_id = <component>.<node_id>_<object_id>` gives stable entity IDs independent of dashboard language or device name (HA 2026 replaced the legacy `object_id` config key with `default_entity_id`).
 - Device: `identifiers=[samsung_soundbar_<node_id>]`, `connections=[["bluetooth", "<mac>"]]`, manufacturer Samsung, model from config. The Bluetooth connection lets HA merge the control device with the device card created by Music Assistant / Sendspin bridge when they use the same MAC.
 - Availability: `samsung_soundbar/<node_id>/availability`, LWT `offline`, explicit retained `offline` on clean shutdown.
 - State: retained JSON on `samsung_soundbar/<node_id>/state`; entities use `value_template`/`json_attributes_topic`.

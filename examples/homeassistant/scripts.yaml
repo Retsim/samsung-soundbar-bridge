@@ -1,5 +1,5 @@
 # Example Home Assistant scripts.
-# Entity IDs are stable (MQTT discovery object_id with default node_id "soundbar").
+# Entity IDs are stable (MQTT discovery default_entity_id with default node_id "soundbar").
 # `media_player.soundbar` is the Music Assistant player (rename to your MA entity).
 
 script:

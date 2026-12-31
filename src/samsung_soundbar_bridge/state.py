@@ -569,12 +569,10 @@ class SoundbarStateMachine:
                 changes["state"] = SystemState.CONNECTED if connected_now else SystemState.PAUSED
         return self._set(**changes)
 
-    def update_audio(self, **fields: Any) -> Snapshot:
-        """Update telemetry fields from decoded responses (volume, mute, ...)."""
+    def update_source_estimate(self, source: int) -> Snapshot:
+        """Record a desired source when no SPP link is available to confirm it."""
 
-        allowed = {"source", "source_confirmed", "model", "product", "bt_power", "rssi", "last_error"}
-        changes = {k: v for k, v in fields.items() if k in allowed}
-        return self._set(**changes)
+        return self._set(source=int(source), source_confirmed=False)
 
 
 __all__ = [

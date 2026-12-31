@@ -206,9 +206,10 @@ def test_telemetry_updates_and_snapshot_dict():
     assert data["volume"] == 12 and data["muted"] is True and data["model"] == "HW-K450"
     assert data["rssi"] == -67 and data["source_label"] == "unknown"
     assert data["state"] == "disconnected"
-    # Updating unrelated keys is ignored.
-    sm.update_audio(unknown_field=1, rssi=-70)
+    sm.update_bridge_state(rssi=-70)
     assert sm.snapshot.rssi == -70
+    sm.update_source_estimate(Source.DIN)
+    assert sm.snapshot.source == Source.DIN and sm.snapshot.source_confirmed is False
 
 
 def test_explicit_disconnect_and_shutdown():

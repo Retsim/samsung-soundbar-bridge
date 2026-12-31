@@ -28,10 +28,6 @@ class DriverNotConnected(DriverError):
     """No SPP link is currently available."""
 
 
-class DriverTimeout(DriverError):
-    """A command response was not received before the timeout."""
-
-
 @dataclass(slots=True)
 class _Waiter:
     event_type: type
@@ -314,6 +310,5 @@ class SoundbarDriver:
 __all__ = [
     "DriverError",
     "DriverNotConnected",
-    "DriverTimeout",
     "SoundbarDriver",
 ]

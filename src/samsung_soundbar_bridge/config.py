@@ -36,7 +36,7 @@ class MqttConfig:
     tls: bool = False
     discovery_prefix: str = "homeassistant"
     topic_prefix: str = "samsung_soundbar/soundbar"
-    client_id: str = "samsung-soundbar-bridge"
+    client_id: str = ""
     keepalive: int = 30
 
 
@@ -270,7 +270,7 @@ def load_config(
         tls=_bool(environ.get("SSB_MQTT_TLS", mqtt.get("tls", False)), "mqtt.tls"),
         discovery_prefix=str(environ.get("SSB_DISCOVERY_PREFIX", mqtt.get("discovery_prefix", "homeassistant"))),
         topic_prefix=topic_prefix,
-        client_id=str(environ.get("SSB_MQTT_CLIENT_ID", mqtt.get("client_id", "samsung-soundbar-bridge"))),
+        client_id=str(environ.get("SSB_MQTT_CLIENT_ID", mqtt.get("client_id") or f"samsung-soundbar-bridge-{node_id}")),
         keepalive=_int(mqtt.get("keepalive", 30), "mqtt.keepalive"),
     )
 

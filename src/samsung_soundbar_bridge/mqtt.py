@@ -76,10 +76,10 @@ def build_discovery_payloads(config: Config, sendspin: SendspinLink | None = Non
     def add(component: str, object_id: str, payload: dict[str, Any]) -> None:
         full: dict[str, Any] = {
             "unique_id": f"samsung_soundbar_{config.app.node_id}_{object_id}",
-            # Stable HA entity_id: <component>.<node_id>_<object_id>, independent
-            # of the user-visible name / dashboard language.  With the default
-            # node_id "soundbar" this yields select.soundbar_source, etc.
-            "object_id": f"{config.app.node_id}_{object_id}",
+            # HA 2025+/2026: default_entity_id (full "<domain>.<id>") is the
+            # supported way to suggest an entity_id.  With the default node_id
+            # "soundbar" this yields select.soundbar_source, etc.
+            "default_entity_id": f"{component}.{config.app.node_id}_{object_id}",
             "device": device,
             "availability_topic": availability,
             "payload_available": "online",
@@ -396,13 +396,11 @@ class MqttService:
         sendspin: SendspinLink,
         *,
         on_sendspin_state: Callable[[SendspinState], Awaitable[None]] | None = None,
-        on_sendspin_unavailable: Callable[..., Awaitable[None]] | None = None,
     ) -> None:
         self.config = config
         self.coordinator = coordinator
         self.sendspin = sendspin
         self._on_sendspin_state = on_sendspin_state or coordinator.on_sendspin_state
-        self._on_sendspin_unavailable = on_sendspin_unavailable or coordinator.on_sendspin_unavailable
         self._client: Any = None
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
@@ -465,7 +463,7 @@ class MqttService:
             with contextlib.suppress(Exception):
                 await client.publish(self.state_topic, payload=payload, qos=1, retain=True)
 
-    async def _publish_bridge_commands(self, commands: list[tuple[str, str]]) -> None:
+    async def publish_bridge_commands(self, commands: list[tuple[str, str]]) -> None:
         client = self._client
         if not commands:
             return
@@ -522,6 +520,8 @@ class MqttService:
             finally:
                 self._connected = False
                 self._client = None
+                # Subscriptions belong to the closed client; resubscribe on reconnect.
+                self._sendspin_state_subscribed = None
             if self._stopping:
                 break
             logger.info("MQTT reconnecting in %.1fs", backoff)

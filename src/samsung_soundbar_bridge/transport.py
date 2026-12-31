@@ -11,8 +11,6 @@ import asyncio
 import errno
 import logging
 import socket
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from typing import Protocol
 
 from .protocol import Frame, FrameParser
@@ -81,12 +79,10 @@ class LinuxRFCOMMTransport:
         channels: tuple[int, ...] = (1, 2),
         *,
         connect_timeout: float = 10.0,
-        poll_interval: float = 0.0,
     ) -> None:
         self.mac = mac.upper()
         self.channels = channels
         self.connect_timeout = connect_timeout
-        self.poll_interval = poll_interval
         self._sock: socket.socket | None = None
         self.channel: int | None = None
         self.last_error: BaseException | None = None
@@ -163,15 +159,6 @@ class LinuxRFCOMMTransport:
                 pass
 
 
-@asynccontextmanager
-async def open_transport(transport: SppTransport) -> AsyncIterator[SppTransport]:
-    await transport.connect()
-    try:
-        yield transport
-    finally:
-        await transport.close()
-
-
 class FrameReader:
     """Adapt an :class:`SppTransport` read loop to parsed protocol frames."""
 
@@ -193,5 +180,4 @@ __all__ = [
     "SppTransport",
     "TransportError",
     "classify_transport_error",
-    "open_transport",
 ]

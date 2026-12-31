@@ -159,6 +159,8 @@ def test_discovery_payloads_without_experimental_entities(tmp_path: Path):
         assert parts[0] == "homeassistant" and parts[-1] == "config"
         by_object[parts[3]] = payload
         assert payload["unique_id"].startswith("samsung_soundbar_soundbar_")
+        assert "object_id" not in payload
+        assert payload["default_entity_id"].startswith(f"{parts[1]}.soundbar_")
         assert payload["availability_topic"] == "samsung_soundbar/soundbar/availability"
         assert payload["device"]["connections"] == [["bluetooth", "AA:BB:CC:DD:EE:FF"]]
         assert payload["device"]["model"] == "HW-K450"
@@ -328,7 +330,7 @@ async def test_mqtt_connect_publishes_retained_and_commands_non_retained(tmp_pat
     assert ("samsung_soundbar/soundbar/cmd/+", 1) in client.subscribed
     assert ("sendspin/soundbar/state", 1) in client.subscribed
     # Commands to the Sendspin bridge are never retained.
-    await service._publish_bridge_commands([("reconnect", "PRESS"), ("set_standby", "ON")])
+    await service.publish_bridge_commands([("reconnect", "PRESS"), ("set_standby", "ON")])
     cmds = [item for item in client.published if str(item["topic"]).startswith("sendspin/")]
     assert [(c["topic"], c["payload"], c["retain"]) for c in cmds] == [
         ("sendspin/soundbar/cmd/reconnect", "PRESS", False),

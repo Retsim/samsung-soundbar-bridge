@@ -50,7 +50,7 @@ def build_runtime(
     async def publish_bridge_commands(commands: list[tuple[str, str]]) -> None:
         mqtt = holder.get("mqtt")
         if mqtt is not None:
-            await mqtt._publish_bridge_commands(commands)
+            await mqtt.publish_bridge_commands(commands)
 
     coordinator = Coordinator(
         config,
@@ -67,7 +67,6 @@ def build_runtime(
         coordinator,
         sendspin,
         on_sendspin_state=coordinator.on_sendspin_state,
-        on_sendspin_unavailable=coordinator.on_sendspin_unavailable,
     )
     holder["mqtt"] = mqtt
     heartbeat = asyncio.create_task(_heartbeat_loop(config), name="heartbeat")

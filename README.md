@@ -26,6 +26,10 @@ Home Assistant Voice / App / Spotify / Music Assistant UI
              Home Assistant
 ```
 
+**Guide de démarrage pas à pas (français, pour HA Container + la barre seule)** : [`docs/GUIDE_DEMARRAGE.md`](docs/GUIDE_DEMARRAGE.md).
+**Compatibilité vérifiée au 31/12/2026** : HA Core 2026.12.4, Music Assistant 2.11.3, Sendspin Bluetooth Bridge v3.5.1 — détail dans [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
+
+
 > **Project status: alpha (v0.1.0) — static validation complete, hardware validation pending.**
 > The protocol, state machine, discovery payloads and orchestration are covered by automated tests and an in-memory HW-K450 simulator. No physical HW-K450 was available while writing this version: commands marked *hardware pending* in [`docs/COMMANDS.md`](docs/COMMANDS.md) still need bench validation. Unsupported or unproven features are deliberately **not** exposed in Home Assistant.
 

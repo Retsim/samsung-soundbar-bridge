@@ -79,7 +79,7 @@ Only the `CHANGE_ME_*` values need editing:
 
 - MQTT credentials: if the broker allows anonymous, leave username/password empty. Otherwise use the existing broker user/password (same values as Zigbee2MQTT/HA MQTT if applicable).
 - Music Assistant token: MA UI → **Settings → Profile → Security → long-lived access tokens**.
-- `SSB_MA_PLAYER_ID`: the Music Assistant player ID of the soundbar (the `entity_id` suffix of its `media_player`, e.g. `soundbar`, or the player ID shown in MA's player URL/settings). Startup fails with a clear message if the token or player ID is missing.
+- `SSB_MA_PLAYER_ID`: the Music Assistant **player ID** of the soundbar, shown at the top of the individual player settings in MA (Settings → Players → soundbar). It is usually a cryptic UUID/string, not necessarily the Home Assistant `media_player` entity ID. Startup fails with a clear message if the token or player ID is missing.
 
 What stays automatic:
 

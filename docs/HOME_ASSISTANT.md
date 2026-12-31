@@ -4,7 +4,7 @@ The bridge publishes MQTT Discovery payloads; no custom component is required. M
 
 ## 1. Entities
 
-Entity IDs are explicit (`object_id` in discovery), so they do not depend on the device name or dashboard language.
+Entity IDs are explicit (`default_entity_id` in discovery, the HA 2026-supported field), so they do not depend on the device name or dashboard language.
 
 | Entity ID | Type | Values / action | Notes |
 |---|---|---|---|
