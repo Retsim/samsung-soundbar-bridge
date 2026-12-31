@@ -11,6 +11,7 @@ from typing import Any
 from . import protocol as p
 from .config import Config
 from .driver import SoundbarDriver
+from .integrations.adapter import AdapterProbe, AlwaysAvailableProbe, BlueZAdapterProbe
 from .integrations.music_assistant import MusicAssistantClient
 from .integrations.sendspin import SendspinLink, SendspinState
 from .state import (
@@ -31,6 +32,7 @@ from .state import (
     Startup,
     StreamingEvent,
     SystemState,
+    TransportOutage,
 )
 from .transport import classify_transport_error
 
@@ -58,6 +60,9 @@ class Coordinator:
         on_state: StateCallback | None = None,
         publish_sendspin_commands: SendspinCommandCallback | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        adapter_probe: AdapterProbe | None = None,
+        outage_recovery_initial_delay: float = 2.0,
+        outage_recovery_max_delay: float = 10.0,
     ) -> None:
         self.config = config
         self.driver = driver
@@ -67,6 +72,13 @@ class Coordinator:
         self._on_state = on_state
         self._publish_sendspin_commands = publish_sendspin_commands
         self._sleep = sleep
+        self._adapter_probe: AdapterProbe = adapter_probe or (
+            BlueZAdapterProbe(config.bluetooth.adapter) if config.bluetooth.adapter else AlwaysAvailableProbe()
+        )
+        self._outage_recovery_initial_delay = max(0.01, float(outage_recovery_initial_delay))
+        self._outage_recovery_max_delay = max(self._outage_recovery_initial_delay, float(outage_recovery_max_delay))
+        self._transport_outage_active = False
+        self._outage_task: asyncio.Task[None] | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
         self._retry_task: asyncio.Task[None] | None = None
         self._retry_generation = 0
@@ -92,6 +104,7 @@ class Coordinator:
 
     async def close(self) -> None:
         self._closed = True
+        self._transport_outage_active = False
         self._cancel_retry()
         self.state_machine.apply(ExplicitDisconnect(DisconnectReason.SHUTDOWN.value))
         await self._notify()
@@ -206,10 +219,68 @@ class Coordinator:
         else:
             logger.debug("Unhandled response event: %r", event)
 
+    async def _adapter_available(self) -> bool:
+        try:
+            return bool(await self._adapter_probe.available())
+        except Exception as exc:
+            logger.debug("Bluetooth adapter probe raised %s; treating adapter as present", type(exc).__name__)
+            return True
+
+    async def _begin_transport_outage(self, *, was_streaming: bool) -> None:
+        """Handle loss of the local Bluetooth adapter without treating it as user action."""
+
+        logger.warning(
+            "Bluetooth adapter unavailable: transport outage (streaming=%s) — "
+            "not a soundbar power-off, auto-recovery armed",
+            was_streaming,
+        )
+        self._cancel_retry()
+        self._transport_outage_active = True
+        self.state_machine.apply(TransportOutage())
+        await self._notify()
+        if self._outage_task is None or self._outage_task.done():
+            self._outage_task = self._spawn(
+                self._recover_transport_outage(was_streaming=was_streaming), name="transport-outage-recovery"
+            )
+
+    async def _recover_transport_outage(self, *, was_streaming: bool) -> None:
+        delay = self._outage_recovery_initial_delay
+        try:
+            while not self._closed and not await self._adapter_available():
+                await self._sleep(delay)
+                delay = min(delay * 1.5, self._outage_recovery_max_delay)
+            if self._closed:
+                return
+            self._transport_outage_active = False
+            logger.info("Bluetooth adapter is back after transport outage; waking Sendspin link")
+            await self._publish_bridge_commands(self.sendspin.explicit_reconnect_commands())
+            if was_streaming:
+                if self.music_assistant.enabled:
+                    logger.info("Resuming Music Assistant playback after transport outage")
+                    await self.music_assistant.play()
+                else:
+                    logger.info("Transport outage recovered; restart playback from Home Assistant / Music Assistant")
+            await self._notify()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.exception("Transport outage recovery failed: %s", exc)
+        finally:
+            if self._outage_task is asyncio.current_task():
+                self._outage_task = None
+
     async def on_driver_disconnect(self, cause: str, message: str) -> None:
         """Classify an unexpected SPP loss and decide retry vs manual takeover."""
 
         before = self.state_machine.snapshot
+        if self._transport_outage_active:
+            self.state_machine.apply(TransportOutage())
+            await self._notify()
+            return
+        if cause != "manual" and before.playback_intent == PlaybackIntent.MUSIC and not before.manual_override:
+            if not await self._adapter_available():
+                await self._begin_transport_outage(was_streaming=before.streaming)
+                return
         allow_retry = self._should_retry(before, cause)
         logger.warning(
             "Unexpected SPP disconnect (cause=%s, state=%s, intent=%s, manual_override=%s, allow_retry=%s): %s",
@@ -477,18 +548,21 @@ class Coordinator:
         async with self._op_lock:
             logger.info("Power off requested")
             self._cancel_retry()
-            await self._pause_and_release(pause_ma=self.config.automation.pause_ma_on_power_off)
             if not self.driver.connected:
                 logger.warning("Power off requested while SPP is not connected; command not sent")
                 self._handle_error("Power off unavailable: soundbar SPP link is not connected")
                 return False
             try:
+                # Send the SPP POWER command before releasing A2DP: releasing
+                # via Sendspin may drop the ACL/RFCOMM link the command needs.
                 await self.driver.power_off()
             except Exception as exc:
                 self._handle_error(f"Power off command failed: {exc}")
+                await self._pause_and_release(pause_ma=self.config.automation.pause_ma_on_power_off)
                 return False
             self.state_machine.apply(PowerOffEvent())
             await self._notify()
+            await self._pause_and_release(pause_ma=self.config.automation.pause_ma_on_power_off)
             return True
 
     async def connect_explicit(self, *, reason: str = "explicit") -> bool:
@@ -613,6 +687,17 @@ class Coordinator:
 
     async def on_sendspin_state(self, state: SendspinState) -> None:
         before = self.snapshot
+        starting_stream = bool(state.audio_streaming and not before.streaming)
+        if starting_stream and (
+            before.manual_override or before.playback_intent != PlaybackIntent.MUSIC
+        ):
+            # A new MA/HA stream (including after a user power-off + explicit
+            # Play) is an explicit music request: clear manual takeover and
+            # restore the MUSIC intent before merging telemetry so state can
+            # become PLAYING.
+            logger.info("Music streaming started: explicit music request clears manual takeover")
+            self._cancel_retry()
+            self.state_machine.apply(ConnectRequested(reason="music"))
         self.state_machine.update_bridge_state(
             bluetooth_connected=state.bluetooth_connected,
             streaming=state.audio_streaming,
@@ -637,12 +722,15 @@ class Coordinator:
             )
         await self._notify()
         if before.bluetooth_connected and not state.bluetooth_connected and not state.standby:
-            # The A2DP link dropped outside a deliberate release/standby.  This
-            # is how a user power-off (or a source change on the bar) looks
-            # from Sendspin: never let its auto-reconnect wake the bar back up.
+            was_streaming = before.streaming
+            if self._transport_outage_active or not await self._adapter_available():
+                await self._begin_transport_outage(was_streaming=was_streaming)
+                return
+            # The A2DP link dropped while the local adapter is present: this is
+            # how a user power-off (or a source change on the bar) looks from
+            # Sendspin: never let its auto-reconnect wake the bar back up.
             # Park Sendspin in standby immediately; an explicit Play later will
             # wake it (and Bluetooth Power On can wake the bar).
-            was_streaming = before.streaming
             logger.info(
                 "A2DP link lost (streaming=%s): manual takeover (release Sendspin A2DP%s)",
                 was_streaming,

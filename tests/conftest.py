@@ -25,6 +25,16 @@ from samsung_soundbar_bridge.integrations.sendspin import SendspinLink
 from samsung_soundbar_bridge.simulator import SimulatedSoundbarTransport
 
 
+class FakeAdapterProbe:
+    def __init__(self, *, available: bool = True) -> None:
+        self.available_now = available
+        self.calls = 0
+
+    async def available(self) -> bool:
+        self.calls += 1
+        return self.available_now
+
+
 class FakeMusicAssistant:
     def __init__(self, *, enabled: bool = False) -> None:
         self.enabled = enabled
@@ -108,6 +118,7 @@ class Runtime:
     sendspin: SendspinLink
     coordinator: Coordinator
     ma: FakeMusicAssistant
+    adapter: FakeAdapterProbe
     bridge_commands: list[tuple[str, str]] = field(default_factory=list)
     states: list[Any] = field(default_factory=list)
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
@@ -134,6 +145,7 @@ def build_runtime(
     driver = SoundbarDriver(transport, command_timeout=0.5, query_timeout=0.4)
     sendspin = SendspinLink(config.sendspin)
     ma = ma or FakeMusicAssistant(enabled=config.music_assistant.enabled)
+    adapter = FakeAdapterProbe()
     bridge_commands: list[tuple[str, str]] = []
     states: list[Any] = []
     holder: dict[str, Coordinator] = {}
@@ -169,6 +181,9 @@ def build_runtime(
         ma,  # type: ignore[arg-type]
         on_state=on_state,
         publish_sendspin_commands=publish,
+        adapter_probe=adapter,
+        outage_recovery_initial_delay=0.01,
+        outage_recovery_max_delay=0.02,
     )
     holder["coordinator"] = coordinator
     driver.on_event = coordinator.on_driver_event
@@ -180,6 +195,7 @@ def build_runtime(
         sendspin=sendspin,
         coordinator=coordinator,
         ma=ma,
+        adapter=adapter,
         bridge_commands=bridge_commands,
         states=states,
     )

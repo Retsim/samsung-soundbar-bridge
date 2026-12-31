@@ -414,6 +414,97 @@ async def test_a2dp_loss_while_streaming_does_manual_takeover_and_releases(runti
 
 
 @pytest.mark.asyncio
+async def test_a2dp_loss_while_idle_releases_without_pausing(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await rt.coordinator.start()
+    await rt.coordinator.on_sendspin_state(
+        SendspinState.from_payload({"bluetooth_connected": True, "audio_streaming": False})
+    )
+    # User powers the bar off while it is connected but idle.
+    await rt.coordinator.on_sendspin_state(
+        SendspinState.from_payload({"bluetooth_connected": False, "audio_streaming": False})
+    )
+    assert await wait_until(lambda: ("set_standby", "ON") in rt.bridge_commands)
+    snap = rt.coordinator.snapshot
+    assert snap.manual_override is True
+    assert snap.bluetooth_connected is False
+    assert rt.ma.paused == 0
+
+
+@pytest.mark.asyncio
+async def test_adapter_outage_is_not_manual_takeover_and_recovers(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await _prepare_playing(rt)
+    rt.adapter.available_now = False
+    # VirtualHere/dongle vanished: A2DP drops while the bar itself is still on.
+    rt.sendspin.handle_state_payload(json.dumps({"bluetooth_connected": False, "audio_streaming": False}))
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    snap = rt.coordinator.snapshot
+    assert snap.stop_reason == DisconnectReason.BLUETOOTH_TRANSPORT_LOST.value
+    assert snap.manual_override is False
+    assert snap.playback_intent == PlaybackIntent.MUSIC
+    assert snap.state == SystemState.RECONNECTING
+    await asyncio.sleep(0.05)
+    assert ("set_standby", "ON") not in rt.bridge_commands
+    assert rt.ma.paused == 0
+    # Sendspin auto_disconnect parks the player on its null sink during the outage.
+    rt.sendspin.handle_state_payload(
+        json.dumps({"bluetooth_connected": False, "audio_streaming": False, "standby": True})
+    )
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    # Dongle comes back: bridge wakes Sendspin and resumes the interrupted music.
+    rt.adapter.available_now = True
+    assert await wait_until(
+        lambda: (
+            ("set_standby", "OFF") in rt.bridge_commands
+            and rt.ma.played >= 1
+            and rt.coordinator.snapshot.stop_reason == DisconnectReason.BLUETOOTH_TRANSPORT_LOST.value
+        )
+    )
+
+
+@pytest.mark.asyncio
+async def test_driver_disconnect_during_adapter_outage_does_not_pause_or_release(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await _prepare_playing(rt)
+    rt.adapter.available_now = False
+    await rt.coordinator.on_driver_disconnect("unknown", "EOF")
+    assert await wait_until(
+        lambda: (
+            rt.coordinator.snapshot.stop_reason == DisconnectReason.BLUETOOTH_TRANSPORT_LOST.value
+            and rt.coordinator.snapshot.manual_override is False
+        )
+    )
+    await asyncio.sleep(0.05)
+    assert rt.ma.paused == 0
+    assert ("set_standby", "ON") not in rt.bridge_commands
+
+
+@pytest.mark.asyncio
+async def test_new_music_stream_after_manual_takeover_clears_override(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await _prepare_playing(rt)
+    rt.sendspin.handle_state_payload(json.dumps({"bluetooth_connected": False, "audio_streaming": False}))
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    assert await wait_until(
+        lambda: (
+            rt.coordinator.snapshot.manual_override is True
+            and rt.coordinator.snapshot.playback_intent == PlaybackIntent.IDLE
+        )
+    )
+    # User explicitly starts playback again from Spotify/MA/HA.
+    rt.sendspin.handle_state_payload(
+        json.dumps({"bluetooth_connected": True, "audio_streaming": True, "standby": False})
+    )
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    snap = rt.coordinator.snapshot
+    assert snap.manual_override is False
+    assert snap.playback_intent == PlaybackIntent.MUSIC
+    assert snap.state == SystemState.PLAYING
+    assert snap.stop_reason == DisconnectReason.NONE.value
+
+
+@pytest.mark.asyncio
 async def test_optional_source_probe_after_stream_stop_detects_external_source(runtime_factory, tmp_path: Path):
     from dataclasses import replace
 

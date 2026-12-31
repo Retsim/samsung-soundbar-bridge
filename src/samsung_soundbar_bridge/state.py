@@ -47,6 +47,7 @@ class DisconnectReason(StrEnum):
     SOURCE_SELECTED = "source_selected"
     RADIO_LOSS = "radio_loss"
     RADIO_LOSS_RETRY = "radio_loss_retry"
+    BLUETOOTH_TRANSPORT_LOST = "bluetooth_transport_lost"
     INDETERMINATE_DISCONNECT = "indeterminate_disconnect"
     INDETERMINATE_RETRY = "indeterminate_retry"
     RECONNECT_FAILED = "reconnect_failed"
@@ -80,6 +81,18 @@ class SppConnected:
 class SppDisconnected:
     cause: str = "unknown"  # "radio" | "manual" | "unknown"
     allow_reconnect: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class TransportOutage:
+    """The local Bluetooth adapter/dongle vanished or is powered off.
+
+    This is infrastructure, not a user action on the soundbar: keep the
+    intent to play and let the bridge recover automatically when the adapter
+    returns.
+    """
+
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +149,7 @@ Event = (
     | ConnectRequested
     | SppConnected
     | SppDisconnected
+    | TransportOutage
     | SourceEvent
     | PowerOffEvent
     | StreamingEvent
@@ -431,6 +445,22 @@ class SoundbarStateMachine:
                 reconnect_attempt=0,
             )
 
+        if isinstance(event, TransportOutage):
+            return self._set(
+                state=(
+                    SystemState.RECONNECTING
+                    if s.playback_intent == PlaybackIntent.MUSIC
+                    else SystemState.DISCONNECTED
+                ),
+                spp_connected=False,
+                bluetooth_connected=False,
+                streaming=False,
+                source_confirmed=False,
+                stop_reason=DisconnectReason.BLUETOOTH_TRANSPORT_LOST.value,
+                manual_override=False,
+                reconnect_attempt=0,
+            )
+
         if isinstance(event, ReconnectScheduled):
             return self._set(
                 state=SystemState.RECONNECTING,
@@ -596,4 +626,5 @@ __all__ = [
     "Startup",
     "StreamingEvent",
     "SystemState",
+    "TransportOutage",
 ]

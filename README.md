@@ -77,7 +77,7 @@ Only the **HW-K450** is tested end to end here. The other families above share t
 
 It gives you a source selector (D.IN/TV, Bluetooth, AUX, HDMI, USB), volume up/down, mute, prepare-Bluetooth, start-music, return-to-TV and power-off buttons in Home Assistant, plus status entities for source, Bluetooth, streaming, RSSI and stop reason. Playback controls stay on the Music Assistant `media_player`, so you do not get duplicate players.
 
-The priority rules are the point of the project. A source change on the bar itself pauses Music Assistant and releases A2DP without grabbing the bar back. Power-off puts it in standby. An unexpected disconnect is treated as a manual takeover by default. Nothing connects or wakes the bar when the container starts. And there are no invented entities for things that were never validated on the bar (absolute volume, bass, sound modes).
+The priority rules are the point of the project. A source change on the bar itself pauses Music Assistant and releases A2DP without grabbing the bar back. Power-off puts it in standby and stays there: no automation turns the bar back on. When your USB dongle / Bluetooth adapter disappears (for example a VirtualHere hiccup), that is treated as a local transport outage instead of a user power-off, so the bridge wakes Sendspin and resumes playback automatically when the adapter comes back. Nothing connects or wakes the bar when the container starts. And there are no invented entities for things that were never validated on the bar (absolute volume, bass, sound modes).
 
 ## Quick start
 
