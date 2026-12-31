@@ -629,14 +629,15 @@ class Coordinator:
             self._spawn(self._manual_takeover_side_effects(), name="a2dp-loss-takeover")
             return
         if (
-            not before.streaming
-            and state.bluetooth_connected
+            state.bluetooth_connected
             and state.audio_streaming
+            and (not before.streaming or not before.bluetooth_connected)
             and self.config.automation.switch_source_to_a2dp_on_music
-            and self.snapshot.source not in (None, int(p.Source.MOBILE))
+            and self.snapshot.source != int(p.Source.MOBILE)
         ):
-            # MA/HA started playback while the bar was on another source: switch
-            # the bar to Bluetooth so the explicit music request is heard.
+            # MA/HA started playback (possibly waking from standby) while the bar
+            # was on another source: switch the bar to Bluetooth so the explicit
+            # music request is heard.
             self._spawn(self._switch_source_for_streaming(), name="streaming-source-switch")
         if (
             self.config.soundbar.probe_source_on_stream_stop
@@ -788,7 +789,7 @@ class Coordinator:
 
         async with self._op_lock:
             snapshot = self.snapshot
-            if snapshot.source in (None, int(p.Source.MOBILE)):
+            if snapshot.source == int(p.Source.MOBILE):
                 return
             if not self.driver.connected:
                 try:
