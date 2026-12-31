@@ -11,7 +11,7 @@ from typing import Any
 from . import protocol as p
 from .config import Config
 from .driver import SoundbarDriver
-from .integrations.adapter import AdapterProbe, AlwaysAvailableProbe, BlueZAdapterProbe
+from .integrations.adapter import AdapterProbe, AlwaysAvailableProbe, SysfsAdapterProbe
 from .integrations.music_assistant import MusicAssistantClient
 from .integrations.sendspin import SendspinLink, SendspinState
 from .state import (
@@ -73,7 +73,7 @@ class Coordinator:
         self._publish_sendspin_commands = publish_sendspin_commands
         self._sleep = sleep
         self._adapter_probe: AdapterProbe = adapter_probe or (
-            BlueZAdapterProbe(config.bluetooth.adapter) if config.bluetooth.adapter else AlwaysAvailableProbe()
+            SysfsAdapterProbe(config.bluetooth.adapter) if config.bluetooth.adapter else AlwaysAvailableProbe()
         )
         self._outage_recovery_initial_delay = max(0.01, float(outage_recovery_initial_delay))
         self._outage_recovery_max_delay = max(self._outage_recovery_initial_delay, float(outage_recovery_max_delay))
