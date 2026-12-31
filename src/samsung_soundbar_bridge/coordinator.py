@@ -361,15 +361,10 @@ class Coordinator:
                             logger.info("Bluetooth Power enabled on soundbar")
                     except Exception as exc:
                         logger.debug("Bluetooth Power check/enable skipped: %s", exc)
-                if self.config.automation.switch_source_to_a2dp_on_music:
-                    result = await self._switch_source_local(p.Source.MOBILE)
-                    if result.source != int(p.Source.MOBILE):
-                        self.state_machine.apply(IntentCancelled("source_refused"))
-                        self._handle_error(
-                            f"Soundbar refused Bluetooth source (reported {p.source_label(result.source)})"
-                        )
-                        return False
-                # Ask the bridge to wake the A2DP/ACL link before playback starts.
+                # Ask the bridge to wake the A2DP/ACL link before switching the
+                # bar to Bluetooth.  If we switch the bar first while Sendspin
+                # is in standby, the bar opens an ACL link on its own and
+                # BlueZ/WirePlumber may never register the A2DP sink.
                 # With zero-config auto-detection, no bridge found simply means
                 # SPP-only control (or Local Audio manages A2DP itself).
                 if self.config.sendspin.enabled and not self.sendspin.bound:
@@ -381,10 +376,6 @@ class Coordinator:
                 commands = self.sendspin.prepare_commands()
                 if commands:
                     await self._publish_bridge_commands(commands)
-                if claim_audio:
-                    claim = self.sendspin.claim_audio_commands()
-                    if claim:
-                        await self._publish_bridge_commands(claim)
                 if self.sendspin.enabled:
                     ready = await self.sendspin.wait_for(
                         lambda state: state.ready_for_audio,
@@ -397,6 +388,19 @@ class Coordinator:
                         self.state_machine.apply(IntentCancelled("audio_not_ready"))
                         self._handle_error("Bluetooth audio output was not confirmed by the Sendspin bridge")
                         return False
+                if self.config.automation.switch_source_to_a2dp_on_music:
+                    if self.snapshot.source != int(p.Source.MOBILE):
+                        result = await self._switch_source_local(p.Source.MOBILE)
+                        if result.source != int(p.Source.MOBILE):
+                            self.state_machine.apply(IntentCancelled("source_refused"))
+                            self._handle_error(
+                                f"Soundbar refused Bluetooth source (reported {p.source_label(result.source)})"
+                            )
+                            return False
+                if claim_audio:
+                    claim = self.sendspin.claim_audio_commands()
+                    if claim:
+                        await self._publish_bridge_commands(claim)
                 await self._notify()
                 logger.info("Music output ready (source=%s)", p.source_label(self.snapshot.source))
                 return True
@@ -435,13 +439,22 @@ class Coordinator:
             await self._notify()
             await self._pause_and_release()
             if not self.driver.connected:
-                # Do not reconnect intrusively just to switch source.  The bar may
-                # already be on TV / off; record the requested source as estimated.
-                self.state_machine.apply(SourceEvent(source=int(src), external=False))
-                self.state_machine.update_source_estimate(int(src))
-                await self._notify()
-                logger.info("SPP not connected; %s recorded as desired source only", p.source_label(src))
-                return True
+                # Explicit user source choice: open SPP once so the command can
+                # actually reach the bar (e.g. dashboard source buttons after a
+                # container restart).  If the bar is off/unreachable, fall back
+                # to recording the desired source without retrying.
+                try:
+                    await self._connect_spp()
+                except Exception as exc:
+                    logger.info(
+                        "SPP not connected (%s); %s recorded as desired source only",
+                        exc,
+                        p.source_label(src),
+                    )
+                    self.state_machine.apply(SourceEvent(source=int(src), external=False))
+                    self.state_machine.update_source_estimate(int(src))
+                    await self._notify()
+                    return True
             try:
                 result = await self._switch_source_local(src)
                 if result.source != int(src):
@@ -616,6 +629,16 @@ class Coordinator:
             self._spawn(self._manual_takeover_side_effects(), name="a2dp-loss-takeover")
             return
         if (
+            not before.streaming
+            and state.bluetooth_connected
+            and state.audio_streaming
+            and self.config.automation.switch_source_to_a2dp_on_music
+            and self.snapshot.source not in (None, int(p.Source.MOBILE))
+        ):
+            # MA/HA started playback while the bar was on another source: switch
+            # the bar to Bluetooth so the explicit music request is heard.
+            self._spawn(self._switch_source_for_streaming(), name="streaming-source-switch")
+        if (
             self.config.soundbar.probe_source_on_stream_stop
             and before.streaming
             and not after.streaming
@@ -759,6 +782,35 @@ class Coordinator:
         logger.info("External source %s detected: pausing playback and releasing A2DP", p.source_label(source))
         await self._pause_and_release()
         await self._notify()
+
+    async def _switch_source_for_streaming(self) -> None:
+        """A new MA/HA music stream started while the bar was on another source."""
+
+        async with self._op_lock:
+            snapshot = self.snapshot
+            if snapshot.source in (None, int(p.Source.MOBILE)):
+                return
+            if not self.driver.connected:
+                try:
+                    await self._connect_spp()
+                except Exception as exc:
+                    logger.debug("Streaming started but SPP reconnect failed: %s", exc)
+                    return
+            self._cancel_retry()
+            self.state_machine.apply(ConnectRequested(reason="music"))
+            await self._notify()
+            try:
+                result = await self._switch_source_local(p.Source.MOBILE)
+                if result.source == int(p.Source.MOBILE):
+                    logger.info("Music streaming started: switched soundbar source to Bluetooth")
+                else:
+                    logger.warning(
+                        "Music streaming started but bar reported source %s",
+                        p.source_label(result.source),
+                    )
+            except Exception as exc:
+                logger.warning("Could not switch soundbar to Bluetooth for streaming: %s", exc)
+            await self._notify()
 
     async def _power_off_side_effects(self) -> None:
         await self._pause_and_release(pause_ma=self.config.automation.pause_ma_on_power_off)

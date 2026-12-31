@@ -143,16 +143,34 @@ async def test_return_to_tv_sequence(runtime_factory, tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_return_to_tv_without_spp_does_not_reconnect(runtime_factory, tmp_path: Path):
+async def test_return_to_tv_from_disconnected_connects_and_switches(runtime_factory, tmp_path: Path):
     rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
     await rt.coordinator.start()
     assert await rt.coordinator.return_to_tv() is True
     snap = rt.coordinator.snapshot
-    assert rt.transport.connect_calls == 0
+    assert rt.transport.connect_calls == 1
     assert snap.state == SystemState.EXTERNAL_SOURCE
-    assert snap.source == Source.DIN and snap.source_confirmed is False
+    assert rt.transport.source == Source.DIN
+    assert snap.source == Source.DIN
     assert snap.stop_reason == DisconnectReason.SOURCE_SELECTED.value
     assert rt.ma.paused == 1
+
+
+@pytest.mark.asyncio
+async def test_new_stream_while_remote_source_switches_bar_to_bluetooth(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await _prepare_playing(rt)
+    assert await rt.coordinator.return_to_tv() is True
+    assert rt.transport.source == Source.DIN
+    # Explicit play in MA/HA starts a stream while the bar is on D.IN.
+    rt.sendspin.handle_state_payload(
+        json.dumps({"bluetooth_connected": True, "audio_streaming": True, "standby": False})
+    )
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    assert await wait_until(lambda: rt.transport.source == Source.MOBILE)
+    snap = rt.coordinator.snapshot
+    assert snap.source == Source.MOBILE
+    assert snap.playback_intent == PlaybackIntent.MUSIC
 
 
 @pytest.mark.asyncio
