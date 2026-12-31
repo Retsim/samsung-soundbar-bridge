@@ -10,7 +10,7 @@ from typing import Any
 
 from . import protocol as p
 from .config import Config
-from .driver import DriverError, SoundbarDriver
+from .driver import SoundbarDriver
 from .integrations.music_assistant import MusicAssistantClient
 from .integrations.sendspin import SendspinLink, SendspinState
 from .state import (
@@ -536,15 +536,39 @@ class Coordinator:
 
     # -- simple controls ---------------------------------------------------
 
+    async def _ensure_spp_for_control(self) -> bool:
+        """Open SPP on demand for an explicit user control button.
+
+        Source switches and failed preparations can drop SPP while A2DP keeps
+        playing.  A dashboard/voice volume or mute press is an explicit user
+        action, so reconnect non-intrusively instead of failing silently.
+        """
+        if self.driver.connected:
+            return True
+        try:
+            await self._connect_spp()
+            logger.info("SPP reconnected on demand for user control")
+            return True
+        except Exception as exc:
+            logger.warning("Unable to reconnect SPP for control: %s", exc)
+            return False
+
     async def volume_up(self) -> None:
-        await self.driver.volume_up()
+        if await self._ensure_spp_for_control():
+            await self.driver.volume_up()
 
     async def volume_down(self) -> None:
-        await self.driver.volume_down()
+        if await self._ensure_spp_for_control():
+            await self.driver.volume_down()
+
+    async def toggle_mute(self) -> None:
+        if await self._ensure_spp_for_control():
+            await self.driver.mute_toggle()
+            self._spawn(self._refresh_mute_later(), name="refresh-mute")
 
     async def set_mute(self, muted: bool) -> bool:
-        if not self.driver.connected:
-            raise DriverError("SPP link is not connected")
+        if not await self._ensure_spp_for_control():
+            return False
         try:
             current = await self.driver.query_mute()
             await self.on_driver_event(current)
@@ -563,24 +587,25 @@ class Coordinator:
         with contextlib.suppress(Exception):
             await self.refresh()
 
-    async def toggle_mute(self) -> None:
-        await self.driver.mute_toggle()
-        self._spawn(self._refresh_mute_later(), name="refresh-mute")
-
     async def play_pause(self) -> None:
-        await self.driver.play_pause()
+        if await self._ensure_spp_for_control():
+            await self.driver.play_pause()
 
     async def stop_playback(self) -> None:
-        await self.driver.stop()
+        if await self._ensure_spp_for_control():
+            await self.driver.stop()
 
     async def next_track(self) -> None:
-        await self.driver.next_track()
+        if await self._ensure_spp_for_control():
+            await self.driver.next_track()
 
     async def previous_track(self) -> None:
-        await self.driver.previous_track()
+        if await self._ensure_spp_for_control():
+            await self.driver.previous_track()
 
     async def repeat_toggle(self) -> None:
-        await self.driver.repeat_toggle()
+        if await self._ensure_spp_for_control():
+            await self.driver.repeat_toggle()
 
     # -- Sendspin telemetry ------------------------------------------------
 

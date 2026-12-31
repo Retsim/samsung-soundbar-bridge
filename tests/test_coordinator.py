@@ -351,6 +351,16 @@ async def test_mute_is_toggle_plus_state_refresh(runtime_factory, tmp_path: Path
 
 
 @pytest.mark.asyncio
+async def test_volume_button_reconnects_spp_on_demand(runtime_factory, tmp_path: Path):
+    rt = runtime_factory(make_config(tmp_path))
+    await rt.coordinator.start()
+    assert rt.driver.connected is False
+    await rt.coordinator.volume_up()
+    assert rt.driver.connected is True
+    assert rt.transport.connect_calls == 1
+
+
+@pytest.mark.asyncio
 async def test_volume_buttons_use_relative_spp_commands(runtime_factory, tmp_path: Path):
     rt = runtime_factory(make_config(tmp_path))
     await rt.coordinator.start()
