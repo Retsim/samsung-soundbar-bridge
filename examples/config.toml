@@ -24,7 +24,7 @@ model = "HW-K450"
 # mac = "AA:BB:CC:DD:EE:FF"   # leave unset: auto-detected among paired BlueZ soundbars
 # auto_detect = true
 # name_hint = "Soundbar"
-# adapter = "hci1"            # informational; host BlueZ owns the adapter
+# adapter = "hci0"            # read-only sysfs presence check for dongle/VirtualHere outages (SSB_BT_ADAPTER)
 # spp_channels = [1, 2]
 # connect_timeout = 10
 

@@ -688,9 +688,7 @@ class Coordinator:
     async def on_sendspin_state(self, state: SendspinState) -> None:
         before = self.snapshot
         starting_stream = bool(state.audio_streaming and not before.streaming)
-        if starting_stream and (
-            before.manual_override or before.playback_intent != PlaybackIntent.MUSIC
-        ):
+        if starting_stream and (before.manual_override or before.playback_intent != PlaybackIntent.MUSIC):
             # A new MA/HA stream (including after a user power-off + explicit
             # Play) is an explicit music request: clear manual takeover and
             # restore the MUSIC intent before merging telemetry so state can
@@ -739,9 +737,7 @@ class Coordinator:
             self._cancel_retry()
             self.state_machine.apply(SppDisconnected(cause="manual", allow_reconnect=False))
             await self._notify()
-            self._spawn(
-                self._manual_takeover_side_effects(pause_ma=was_streaming), name="a2dp-loss-takeover"
-            )
+            self._spawn(self._manual_takeover_side_effects(pause_ma=was_streaming), name="a2dp-loss-takeover")
             return
         if (
             state.bluetooth_connected

@@ -101,8 +101,7 @@ def build_discovery_payloads(config: Config, sendspin: SendspinLink | None = Non
             # Send "none" when the source is unknown/unconfirmed so HA clears
             # the option without logging "Invalid option ... 'unknown'".
             "value_template": (
-                "{% set v = value_json.source_label %}"
-                f"{{{{ v if v in {json.dumps(options)} else 'none' }}}}"
+                f"{{% set v = value_json.source_label %}}{{{{ v if v in {json.dumps(options)} else 'none' }}}}"
             ),
             "options": options,
             "icon": "mdi:import",

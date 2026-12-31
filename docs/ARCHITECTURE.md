@@ -171,14 +171,14 @@ sequenceDiagram
     SB->>SS: MQTT set_standby OFF / reconnect (non-retained)
     SS->>BAR: A2DP/ACL establish (BlueZ + PulseAudio/PipeWire)
     SS-->>SB: sendspin/state bluetooth_connected=true, standby=false
-    SB-->>HA: sensor.soundbar_state = connected / attr bluetooth_connected=true
+    SB-->>HA: sensor.soundbar_status = connected / attr bluetooth_connected=true
     HA->>MA: media_player.play_media (Spotify / radio / library)
     MA->>SS: Sendspin audio stream
     SS-->>SB: state audio_streaming=true
     SB-->>HA: state = playing
 ```
 
-`prepare_music` returns success only once SPP, source Mobile and Sendspin output readiness are confirmed. Home Assistant scripts wait for the MQTT-driven state attribute before calling `media_player.play_media`, so the first seconds are not lost while A2DP comes up. `button.start_music` additionally calls `players/cmd/play` on Music Assistant (a resume of the current queue) when MA API access is configured; the queue/track selection remains owned by Music Assistant.
+`prepare_music` returns success only once SPP, source Mobile and Sendspin output readiness are confirmed. Home Assistant scripts wait for the MQTT-driven state attribute before calling `media_player.play_media`, so the first seconds are not lost while A2DP comes up. `button.soundbar_music_play` additionally calls `players/cmd/play` on Music Assistant (a resume of the current queue) when MA API access is configured; the queue/track selection remains owned by Music Assistant.
 
 ### 5.2 Return to TV
 

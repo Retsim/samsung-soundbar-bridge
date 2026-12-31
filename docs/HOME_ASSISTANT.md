@@ -11,10 +11,10 @@ Entity IDs are explicit (`default_entity_id` in discovery, the HA 2026-supported
 | `media_player.<ma_player>` | `media_player` | owned by Music Assistant | Spotify, radio, library, queue, playback, A2DP volume |
 | `select.soundbar_source` | `select` | `D.IN`, `Bluetooth`, `AUX`, `HDMI`, `USB` | direct SPP source selection; selecting `Bluetooth` runs the full music-preparation sequence (intent = music) |
 | `switch.soundbar_mute` | `switch` | `ON` / `OFF` | implemented as toggle + read-back; state is `OFF` until read |
-| `button.soundbar_prepare_bluetooth` | `button` | `PRESS` | connect SPP, ensure BT Power, select Mobile, wake A2DP via Sendspin, wait until ready; does **not** start playback |
-| `button.soundbar_start_music` | `button` | `PRESS` | prepare + `players/cmd/play` (resume current MA queue); present with Music Assistant enabled (default/required) |
+| `button.soundbar_prepare_music` | `button` | `PRESS` | connect SPP, ensure BT Power, select Mobile, wake A2DP via Sendspin, wait until ready; does **not** start playback |
+| `button.soundbar_music_play` | `button` | `PRESS` | prepare + `players/cmd/play` (resume current MA queue); present with Music Assistant enabled (default/required) |
 | `button.soundbar_return_to_tv` | `button` | `PRESS` | pause MA, release A2DP, select `D.IN` |
-| `button.soundbar_power_off` | `button` | `PRESS` | pause MA, release A2DP, send `POWER`; no auto-retry |
+| `button.soundbar_power_off` | `button` | `PRESS` | send `POWER` over SPP, then pause MA and release A2DP; no auto-retry |
 | `button.soundbar_reconnect` | `button` | `PRESS` | explicit SPP connect + Sendspin wake/reconnect; never changes source |
 | `button.soundbar_refresh` | `button` | `PRESS` | read volume/mute/BT Power if SPP already connected; never reconnects |
 | `button.soundbar_volume_up` / `button.soundbar_volume_down` | `button` | `PRESS` | SPP relative ±1 step; use the MA player volume for A2DP |
@@ -23,10 +23,10 @@ Entity IDs are explicit (`default_entity_id` in discovery, the HA 2026-supported
 | `binary_sensor.soundbar_streaming` | `binary_sensor` | `on` / `off` | A2DP audio streaming active (from Sendspin bridge) |
 | `binary_sensor.soundbar_reconnecting` | `binary_sensor` | `on` / `off` | state `connecting` or `reconnecting` |
 | `binary_sensor.soundbar_external_source` | `binary_sensor` | `on` / `off` | state `external_source` (TV/AUX/HDMI/USB) |
-| `sensor.soundbar_state` | `sensor` | `disconnected`, `connecting`, `connected`, `playing`, `paused`, `external_source`, `reconnecting`, `standby`, `error` | all JSON fields are attributes |
-| `sensor.soundbar_active_source` | `sensor` | `D.IN`, `Bluetooth`, `AUX`, `HDMI`, `USB`, `unknown`, ... | last reported or estimated source |
+| `sensor.soundbar_status` | `sensor` | `disconnected`, `connecting`, `connected`, `playing`, `paused`, `external_source`, `reconnecting`, `standby`, `error` | all JSON fields are attributes |
+| `sensor.soundbar_source_active` | `sensor` | `D.IN`, `Bluetooth`, `AUX`, `HDMI`, `USB`, `unknown`, ... | last reported or estimated source |
 | `sensor.soundbar_volume` | `sensor` | raw current SPP level | also `volume_max` in state attributes; not a percentage |
-| `sensor.soundbar_stop_reason` | `sensor` | `none`, `startup`, `manual_source_change`, `manual_power_off`, `manual_intervention`, `source_selected`, `radio_loss_retry`, `indeterminate_disconnect`, `reconnect_failed`, `audio_link_reconnecting`, ... | why the last stop/disconnect happened |
+| `sensor.soundbar_disconnect_reason` | `sensor` | `none`, `startup`, `manual_source_change`, `manual_power_off`, `manual_intervention`, `source_selected`, `radio_loss_retry`, `bluetooth_transport_lost`, `indeterminate_disconnect`, `reconnect_failed`, `audio_link_reconnecting`, ... | why the last stop/disconnect happened |
 | `sensor.soundbar_power` | `sensor` | `unknown`, `on`, `standby` | estimated (see `power_estimated`); SPP link up ⇒ on; power-off notice ⇒ standby |
 | `sensor.soundbar_model` | `sensor` | e.g. `HW-K450` | from `SYSTEM_INFO` |
 | `sensor.soundbar_rssi` | `sensor` | dBm | from Sendspin bridge state; `unknown` if unavailable |
@@ -76,7 +76,7 @@ All commands are published on `samsung_soundbar/<node_id>/cmd/<action>` and are 
 | `prepare_music` | `PRESS` | prepare A2DP without starting playback |
 | `music_play` | `PRESS` | prepare + MA `players/cmd/play` |
 | `return_to_tv` | `PRESS` | pause MA + release A2DP + select `D.IN` |
-| `power_off` | `PRESS` | pause MA + release A2DP + send `POWER` |
+| `power_off` | `PRESS` | send `POWER` over SPP + pause MA + release A2DP |
 | `reconnect` | `PRESS` | explicit reconnect (source unchanged) |
 | `refresh` | `PRESS` | query state if already connected |
 | `mute` | `ON` / `OFF` | toggle only if needed, then read back |
@@ -90,11 +90,11 @@ Home Assistant `button.press` is fire-and-forget over MQTT: the service call ret
 
 [`examples/homeassistant/scripts.yaml`](../examples/homeassistant/scripts.yaml) provides:
 
-- `script.soundbar_prepare_music` — press `button.soundbar_prepare_bluetooth`, then wait until `state_attr('sensor.soundbar_state','bluetooth_connected')` is true and `bridge_standby` is false (timeout 15 s).
+- `script.soundbar_prepare_music` — press `button.soundbar_prepare_music`, then wait until `state_attr('sensor.soundbar_status','bluetooth_connected')` is true and `bridge_standby` is false (timeout 15 s).
 - `script.soundbar_play_media` — calls `soundbar_prepare_music`, then `media_player.play_media` on the Music Assistant player.
 - `script.soundbar_return_to_tv` — pauses MA and presses `button.soundbar_return_to_tv`.
 - `script.soundbar_power_off` — presses `button.soundbar_power_off`.
-- `script.soundbar_resume_music` — presses `button.soundbar_start_music`.
+- `script.soundbar_resume_music` — presses `button.soundbar_music_play`.
 
 Example call from an automation or dashboard:
 
@@ -111,11 +111,11 @@ The exact `media_content_id` format depends on your Music Assistant providers (S
 
 If playback is started directly in Music Assistant (not via the script), the bridge is not involved until you press **Prepare Bluetooth** / select `Bluetooth` first. Recommended flow:
 
-1. Press `button.soundbar_prepare_bluetooth` (or run `script.soundbar_prepare_music`).
+1. Press `button.soundbar_prepare_music` (or run `script.soundbar_prepare_music`).
 2. Start the track in Music Assistant / Spotify Connect.
 3. The player is already connected over A2DP, so the first seconds play normally.
 
-`button.soundbar_start_music` resumes the current Music Assistant queue once preparation is ready, which is convenient for a “Resume music” dashboard button.
+`button.soundbar_music_play` resumes the current Music Assistant queue once preparation is ready, which is convenient for a “Resume music” dashboard button.
 
 ## 4. Dashboard
 
@@ -146,7 +146,7 @@ Recommended voice setup:
 
 ## 6. Automations
 
-Music Assistant API control is mandatory in the Docker setup (`SSB_MA_TOKEN` + `SSB_MA_PLAYER_ID`), so the controller pauses `media_player` itself when the bar leaves Bluetooth or powers off. [`examples/homeassistant/automations.yaml`](../examples/homeassistant/automations.yaml) adds defense-in-depth (pause on external source, notification on `reconnect_failed`). The automation file creates a persistent notification when `sensor.soundbar_stop_reason` becomes `reconnect_failed`.
+Music Assistant API control is mandatory in the Docker setup (`SSB_MA_TOKEN` + `SSB_MA_PLAYER_ID`), so the controller pauses `media_player` itself when the bar leaves Bluetooth or powers off. [`examples/homeassistant/automations.yaml`](../examples/homeassistant/automations.yaml) adds defense-in-depth (pause on external source, notification on `reconnect_failed`). The automation file creates a persistent notification when `sensor.soundbar_disconnect_reason` becomes `reconnect_failed`.
 
 ## 7. MQTT debugging
 
@@ -168,6 +168,6 @@ The state topic is retained; command topics must not be retained. If you use `mo
 
 ## 8. Renaming and multiple soundbars
 
-- Entity IDs are `<component>.<app.node_id>_<object_id>`. With the default `node_id = "soundbar"` they are `select.soundbar_source`, `button.soundbar_prepare_bluetooth`, `sensor.soundbar_state`, etc. Change `node_id` before the first start to use another prefix; discovery `unique_id` values are also based on it.
-- Multiple soundbars: run one container per soundbar with a distinct `app.node_id` (hence entity prefix), `mqtt.topic_prefix`, MQTT `client_id`, `bluetooth.mac` and Sendspin/MA `player_id`. Each instance needs its own dedicated Bluetooth adapter (or at least its own A2DP link budget) and config file.
+- Entity IDs are `<component>.<app.node_id>_<object_id>`. With the default `node_id = "soundbar"` they are `select.soundbar_source`, `button.soundbar_prepare_music`, `sensor.soundbar_status`, etc. Change `node_id` before the first start to use another prefix; discovery `unique_id` values are also based on it.
+- Multiple soundbars: run one container per soundbar with a distinct `app.node_id` (hence entity prefix), `mqtt.topic_prefix`, MQTT `client_id`, `bluetooth.mac` and Sendspin/MA `player_id`. Each instance needs its own dedicated Bluetooth adapter (or at least its own A2DP link budget) and its own Compose environment (or config file outside Docker).
 - To rename entity IDs after discovery in a single-soundbar setup, customize them in Home Assistant; the MQTT topics remain stable.

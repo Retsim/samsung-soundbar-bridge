@@ -16,7 +16,7 @@ Before adding this container, you already need these images/services on the host
 | MQTT broker | `eclipse-mosquitto` | Carries discovery, state and commands between HA, Music Assistant, Sendspin and this bridge |
 | Music Assistant | `ghcr.io/music-assistant/server:latest` | Music library/streaming (Spotify provider optional) and the `media_player` used for playback |
 | Sendspin Bluetooth Bridge | `ghcr.io/trudenboy/sendspin-bt-bridge:latest` | BlueZ pairing, A2DP audio link, Sendspin daemon, Music Assistant playback, standby/wake |
-| **Samsung Soundbar Bridge (this repo)** | `ghcr.io/Retsim/samsung-soundbar-bridge:latest` | Adds the missing Samsung SPP/RFCOMM control channel and coordinates it with Sendspin via MQTT |
+| **Samsung Soundbar Bridge (this repo)** | `ghcr.io/retsim/samsung-soundbar-bridge:latest` | Adds the missing Samsung SPP/RFCOMM control channel and coordinates it with Sendspin via MQTT |
 
 If you do not already run Home Assistant, Music Assistant and Sendspin Bluetooth Bridge, this project is not the right starting point — set those up first, then add this small companion.
 
@@ -96,12 +96,12 @@ pair AA:BB:CC:DD:EE:FF
 trust AA:BB:CC:DD:EE:FF
 ```
 
-Copy `docker-compose.example.yml` to `docker-compose.yml`, then edit the `environment:` block directly. There is no `.env` and no config file inside Docker: every setting lives right there. Set the MQTT broker values, then the two required Music Assistant values: `SSB_MA_TOKEN` (create a long-lived token in Music Assistant) and `SSB_MA_PLAYER_ID` (the player ID from Music Assistant's player settings, usually `pl…`). Leave `SSB_BT_MAC` and `SSB_SENDSPIN_PLAYER_ID` empty and they are found automatically from host BlueZ and Sendspin's Home Assistant MQTT discovery.
+Copy `docker-compose.example.yml` to `docker-compose.yml`, then edit the `environment:` block directly. There is no `.env` and no config file inside Docker: every setting lives right there. Set the MQTT broker values, then the two required Music Assistant values: `SSB_MA_TOKEN` (create a long-lived token in Music Assistant) and `SSB_MA_PLAYER_ID` (the player ID from Music Assistant's player settings, usually `pl…`). Leave `SSB_BT_MAC` and `SSB_SENDSPIN_PLAYER_ID` empty and they are found automatically from host BlueZ and Sendspin's Home Assistant MQTT discovery. `SSB_BT_ADAPTER` defaults to `hci0` and is only used for the read-only dongle-outage check.
 
 ```yaml
 services:
   samsung-soundbar-bridge:
-    image: ghcr.io/Retsim/samsung-soundbar-bridge:latest
+    image: ghcr.io/retsim/samsung-soundbar-bridge:latest
     container_name: samsung-soundbar-bridge
     init: true
     network_mode: host
@@ -122,6 +122,7 @@ services:
       SSB_MQTT_PASSWORD: ""
       SSB_DISCOVERY_PREFIX: "homeassistant"
       SSB_BT_MAC: ""
+      SSB_BT_ADAPTER: "hci0"
       SSB_SENDSPIN_PLAYER_ID: ""
       SSB_MA_URL: "http://127.0.0.1:8095"
       SSB_MA_TOKEN: "REPLACE_WITH_MA_LONG_LIVED_TOKEN"
@@ -135,7 +136,7 @@ If you prefer building locally, use `build: .` and `image: samsung-soundbar-brid
 Start it and watch the logs:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 docker compose logs -f samsung-soundbar-bridge
 ```
 
@@ -143,7 +144,7 @@ You should see the MQTT connection, 26 Home Assistant discovery payloads, and a 
 
 ## Under the hood
 
-The service is a small Python companion: an SPP frame parser/driver, an explicit state machine for the manual-priority rules, a coordinator that talks to Sendspin and Music Assistant, and an MQTT interface that publishes Home Assistant discovery. It never starts `bluetoothd`, never touches the adapter itself, and only needs host BlueZ's D-Bus socket plus the `NET_RAW` capability for opening the RFCOMM socket. State and commands to Sendspin use its existing public MQTT topics; no image or code of Sendspin or Music Assistant is modified.
+The service is a small Python companion: an SPP frame parser/driver, an explicit state machine for the manual-priority rules, a coordinator that talks to Sendspin and Music Assistant, and an MQTT interface that publishes Home Assistant discovery. It never starts `bluetoothd`, never resets or configures the adapter, and only needs host BlueZ's D-Bus socket plus the `NET_RAW` capability for opening the RFCOMM socket. It reads `/sys/class/bluetooth` read-only to tell a dongle outage from a user power-off. State and commands to Sendspin use its existing public MQTT topics; no image or code of Sendspin or Music Assistant is modified.
 
 A deeper description lives in `docs/ARCHITECTURE.md`, with install details in `docs/INSTALL.md`, the Home Assistant side in `docs/HOME_ASSISTANT.md`, and the command catalogue plus bench status in `docs/COMMANDS.md` and `docs/TESTING.md`. Reverse-engineering notes are kept in `docs/research/`.
 

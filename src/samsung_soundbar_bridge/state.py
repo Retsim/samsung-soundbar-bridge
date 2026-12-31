@@ -448,9 +448,7 @@ class SoundbarStateMachine:
         if isinstance(event, TransportOutage):
             return self._set(
                 state=(
-                    SystemState.RECONNECTING
-                    if s.playback_intent == PlaybackIntent.MUSIC
-                    else SystemState.DISCONNECTED
+                    SystemState.RECONNECTING if s.playback_intent == PlaybackIntent.MUSIC else SystemState.DISCONNECTED
                 ),
                 spp_connected=False,
                 bluetooth_connected=False,

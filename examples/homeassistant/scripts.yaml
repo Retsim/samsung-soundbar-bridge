@@ -1,6 +1,6 @@
 # Example Home Assistant scripts.
-# Entity IDs are stable (MQTT discovery default_entity_id with default node_id "soundbar").
-# `media_player.soundbar` is the Music Assistant player (rename to your MA entity).
+# Bridge entity IDs are stable (MQTT discovery default_entity_id with default node_id "soundbar").
+# `media_player.soundbar` below is the Music Assistant player: replace it with your MA entity ID.
 
 script:
   soundbar_prepare_music:
@@ -9,11 +9,11 @@ script:
     sequence:
       - action: button.press
         target:
-          entity_id: button.soundbar_prepare_bluetooth
+          entity_id: button.soundbar_prepare_music
       # button.press is fire-and-forget over MQTT: wait for the A2DP link.
       - wait_template: >-
-          {{ (state_attr('sensor.soundbar_state', 'bluetooth_connected') | default(false))
-             and not (state_attr('sensor.soundbar_state', 'bridge_standby') | default(false)) }}
+          {{ (state_attr('sensor.soundbar_status', 'bluetooth_connected') | default(false))
+             and not (state_attr('sensor.soundbar_status', 'bridge_standby') | default(false)) }}
         timeout: "00:00:15"
         continue_on_timeout: false
 
@@ -41,7 +41,7 @@ script:
     sequence:
       - action: button.press
         target:
-          entity_id: button.soundbar_start_music
+          entity_id: button.soundbar_music_play
 
   soundbar_return_to_tv:
     alias: "Soundbar: return to TV (D.IN)"

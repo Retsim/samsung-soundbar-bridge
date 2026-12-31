@@ -10,8 +10,10 @@
 
 services:
   samsung-soundbar-bridge:
-    build: .
-    image: ghcr.io/your-github-user/samsung-soundbar-bridge:latest
+    image: ghcr.io/retsim/samsung-soundbar-bridge:latest
+    # For a local build instead of the published image, uncomment:
+    # build: .
+    # image: samsung-soundbar-bridge:local
     container_name: samsung-soundbar-bridge
     restart: unless-stopped
     init: true
@@ -39,6 +41,9 @@ services:
 
       # Soundbar Bluetooth MAC. Leave empty to auto-detect the paired Samsung soundbar.
       SSB_BT_MAC: ""
+
+      # Host Bluetooth adapter/controller used for the read-only dongle-outage check.
+      SSB_BT_ADAPTER: "hci0"
 
       # Sendspin Bluetooth Bridge player ID. Leave empty to auto-detect via MQTT discovery
       # (matched on the soundbar Bluetooth MAC).

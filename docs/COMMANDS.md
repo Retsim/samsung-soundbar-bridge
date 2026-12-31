@@ -13,14 +13,14 @@ Legend:
 | Function | Entity / action | SPP frame | Response | Status |
 |---|---|---|---|---|
 | Select D.IN | `select.soundbar_source` = `D.IN` | `FF 0B 02 67 01` | `SWITCH_SOURCE` source=1 | Code + tests; static |
-| Select Bluetooth / A2DP | `select.soundbar_source` = `Bluetooth` (or `button.soundbar_prepare_bluetooth`) | `FF 0B 02 67 06` | `SWITCH_SOURCE` source=6 | Code + tests; static |
+| Select Bluetooth / A2DP | `select.soundbar_source` = `Bluetooth` (or `button.soundbar_prepare_music`) | `FF 0B 02 67 06` | `SWITCH_SOURCE` source=6 | Code + tests; static |
 | Select AUX | `select.soundbar_source` = `AUX` | `FF 0B 02 67 13` (19) | `SWITCH_SOURCE` source=19 | Code + tests; static |
 | Select HDMI | `select.soundbar_source` = `HDMI` | `FF 0B 02 67 04` | `SWITCH_SOURCE` source=4 | Code + tests; static |
 | Select USB | `select.soundbar_source` = `USB` | `FF 0B 02 67 03` | `SWITCH_SOURCE` source=3 | Code + tests; static |
 | Next source | not exposed (diagnostic) | `FF 0B 03 67 90 00` | `SWITCH_SOURCE` | Static |
 | Read source | optional probe after audio stops | `FF 0B 03 67 A0 00` | `SWITCH_SOURCE` | Static (present, not called by app UI); `probe_source_on_stream_stop` opt-in, default off |
-| Prepare music | `button.soundbar_prepare_bluetooth` | `APP_START` + probes + `REQUEST_SWITCH_SOURCE(6)` + Sendspin lifecycle commands | `SYSTEM_INFO`, `SWITCH_SOURCE`, Sendspin state | Code + tests; hardware sequence pending |
-| Start / resume music | `button.soundbar_start_music` (when MA enabled) | as above + `POST /api players/cmd/play` | — | Code + tests |
+| Prepare music | `button.soundbar_prepare_music` | `APP_START` + probes + `REQUEST_SWITCH_SOURCE(6)` + Sendspin lifecycle commands | `SYSTEM_INFO`, `SWITCH_SOURCE`, Sendspin state | Code + tests; hardware sequence pending |
+| Start / resume music | `button.soundbar_music_play` (when MA enabled) | as above + `POST /api players/cmd/play` | — | Code + tests |
 | Return to TV | `button.soundbar_return_to_tv` | `REQUEST_SWITCH_SOURCE(1)` | `SWITCH_SOURCE` source=1 | Code + tests; static |
 | Power off | `button.soundbar_power_off` | `FF 0B 02 20 01` | often `FF 08 LL 01 00` then disconnect | Code + tests; exact effect pending |
 | Volume + / − | `button.soundbar_volume_up` / `volume_down` | `FF 0B 03 7F 01 01/00` | no dedicated ack; read with `REQ_CUR_VOLUME` | Code + tests; static |

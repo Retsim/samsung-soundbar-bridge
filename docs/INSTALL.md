@@ -11,7 +11,7 @@ Target: **Home Assistant Container** on a Linux mini-PC (the same host can also 
 | Pairing | Soundbar paired and trusted once on the host (`bluetoothctl`) |
 | Audio | PipeWire/PulseAudio managed by the host / Sendspin bridge (not used directly by this service) |
 | MQTT | Existing broker reachable from the container (e.g. Mosquitto add-on/container) |
-| Music Assistant | Optional API token for pause/play; otherwise let HA scripts pause `media_player` |
+| Music Assistant | **Mandatory** long-lived API token + player ID (`SSB_MA_TOKEN`, `SSB_MA_PLAYER_ID`) for pause/play, auto-wake and post-outage resume |
 | Home Assistant | MQTT integration + MQTT Discovery enabled; Music Assistant integration for the player |
 
 The container never starts `bluetoothd`, never resets the adapter and does not manage Zigbee/Thread dongles.
@@ -34,7 +34,7 @@ info AA:BB:CC:DD:EE:FF
 
 Notes:
 
-- With two adapters (e.g. an existing classic dongle for tests + the long-range ZEXMTE dongle), BlueZ routes the connection; `adapter` in the config is informational/diagnostic. Use a **dedicated** adapter for the soundbar when possible.
+- With two adapters (e.g. an existing classic dongle for tests + the long-range ZEXMTE dongle), BlueZ routes the connection; `adapter` (`SSB_BT_ADAPTER`, default `hci0`) is used for the read-only sysfs presence check that detects dongle/VirtualHere outages. Set it to the controller that actually serves the soundbar. Use a **dedicated** adapter for the soundbar when possible.
 - Verify that the A2DP sink profile is available. With Sendspin Bluetooth Bridge installed, use its Hardware/Devices page; otherwise `pactl list cards` / `wpctl status` should show the soundbar.
 - SPP uses RFCOMM. The Android app falls back through channels 1 and 2; the same default list is used here (`bluetooth.spp_channels = [1, 2]`). If you know the SDP channel, put it first.
 
@@ -68,6 +68,7 @@ All settings are ordinary environment variables written directly in `docker-comp
       SSB_DISCOVERY_PREFIX: "homeassistant"
 
       SSB_BT_MAC: ""                  # empty = auto-detect paired Samsung soundbar in BlueZ
+      SSB_BT_ADAPTER: "hci0"          # host controller used for read-only outage detection
       SSB_SENDSPIN_PLAYER_ID: ""      # empty = auto-detect via Sendspin MQTT discovery
 
       SSB_MA_URL: "http://127.0.0.1:8095"
@@ -99,10 +100,9 @@ SSB_MA_TOKEN=... SSB_MA_PLAYER_ID=... samsung-soundbar-bridge --check-config
 
 ```bash
 cp docker-compose.example.yml docker-compose.yml
-# For a local build use:
-#   image: samsung-soundbar-bridge:local
-#   build: .
-docker compose up -d --build
+# For a local build, uncomment `build: .` and use `image: samsung-soundbar-bridge:local`:
+#   docker compose up -d --build
+docker compose up -d
 docker compose logs -f samsung-soundbar-bridge
 ```
 
@@ -133,10 +133,10 @@ docker compose exec samsung-soundbar-bridge samsung-soundbar-bridge --healthchec
 1. Ensure the MQTT integration is configured and connected to the same broker.
 2. After the container starts, go to **Settings → Devices & Services → MQTT** (or **Devices**). A device **Soundbar Salon** (from `app.name`) should appear with entities:
    - `select.soundbar_source`
-   - `button.soundbar_prepare_bluetooth`, `button.soundbar_return_to_tv`, `button.soundbar_power_off`, `button.soundbar_reconnect`, `button.soundbar_refresh`, `button.soundbar_volume_up`, `button.soundbar_volume_down`, ... (+ `button.soundbar_start_music` if MA is enabled)
+   - `button.soundbar_prepare_music`, `button.soundbar_return_to_tv`, `button.soundbar_power_off`, `button.soundbar_reconnect`, `button.soundbar_refresh`, `button.soundbar_volume_up`, `button.soundbar_volume_down`, ... (+ `button.soundbar_music_play` if MA is enabled)
    - `switch.soundbar_mute`
    - `binary_sensor.soundbar_bluetooth`, `binary_sensor.soundbar_streaming`, `binary_sensor.soundbar_reconnecting`, `binary_sensor.soundbar_external_source`
-   - `sensor.soundbar_state`, `sensor.soundbar_active_source`, `sensor.soundbar_volume`, `sensor.soundbar_stop_reason`, `sensor.soundbar_power`, `sensor.soundbar_model`, `sensor.soundbar_rssi`.
+   - `sensor.soundbar_status`, `sensor.soundbar_source_active`, `sensor.soundbar_volume`, `sensor.soundbar_disconnect_reason`, `sensor.soundbar_power`, `sensor.soundbar_model`, `sensor.soundbar_rssi`.
 3. If entities are unavailable, check `topic_prefix` and the MQTT integration. Discovery configs are retained; restarting HA does not lose them.
 
 See [`HOME_ASSISTANT.md`](HOME_ASSISTANT.md) for scripts, dashboard and voice examples.
@@ -147,11 +147,11 @@ Do these in order; stop at the first failure and read the logs at `log_level = "
 
 1. **Explicit reconnect** — use `button.soundbar_reconnect` or `button.soundbar_refresh` (refresh only queries if SPP is already connected). Logs should show `Samsung SPP driver connected`, `TX FF 08 02 01 01`, and a `SYSTEM_INFO` response with `HW-K450`.
    - If RFCOMM fails: check bar pairing, bar power, dongle, `spp_channels`, and `CAP_NET_RAW`. The bar must be reachable; `Bluetooth Power` on the bar should be enabled for wake-up.
-2. **D.IN** — press `button.soundbar_return_to_tv` while the bar is reachable. TV audio should return. In HA `sensor.soundbar_state` becomes `external_source`, `sensor.soundbar_active_source` = `D.IN`.
-3. **Prepare Bluetooth** — press `button.soundbar_prepare_bluetooth`. Logs should show source `Mobile` confirmation, then Sendspin `reconnect` (or `set_standby OFF`), then `bluetooth_connected=true` in the bridge state. `sensor.soundbar_state` should become `connected` (or `playing` if audio already flows).
-4. **Playback** — in Music Assistant play Spotify/radio to the soundbar player. `binary_sensor.soundbar_streaming` and `sensor.soundbar_state=playing` should follow. Volume via the Music Assistant player (A2DP).
+2. **D.IN** — press `button.soundbar_return_to_tv` while the bar is reachable. TV audio should return. In HA `sensor.soundbar_status` becomes `external_source`, `sensor.soundbar_source_active` = `D.IN`.
+3. **Prepare Bluetooth** — press `button.soundbar_prepare_music`. Logs should show source `Mobile` confirmation, then Sendspin `reconnect` (or `set_standby OFF`), then `bluetooth_connected=true` in the bridge state. `sensor.soundbar_status` should become `connected` (or `playing` if audio already flows).
+4. **Playback** — in Music Assistant play Spotify/radio to the soundbar player. `binary_sensor.soundbar_streaming` and `sensor.soundbar_status=playing` should follow. Volume via the Music Assistant player (A2DP).
 5. **Manual priority** — while playing, use the physical remote to select D.IN. The bar should report `SWITCH_SOURCE` over SPP; the bridge pauses MA, sends Sendspin standby, and stays in `external_source`. It must **not** jump back to Bluetooth.
-6. **Power off** — press `button.soundbar_power_off`; check that the bar turns off/standby and that no reconnect occurs. Then test wake via `button.soundbar_prepare_bluetooth` with Bluetooth Power enabled.
+6. **Power off** — press `button.soundbar_power_off`; check that the bar turns off/standby and that no reconnect occurs. Then test wake via `button.soundbar_prepare_music` with Bluetooth Power enabled.
 7. **Radio loss** — move the bar out of range while playing; expect `reconnecting` and attempts 1..3, then either recovery or `error` + `reconnect_failed`. Default unknown disconnects do **not** retry.
 
 The full test plan is in [`TESTING.md`](TESTING.md).

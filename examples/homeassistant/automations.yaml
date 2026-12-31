@@ -1,13 +1,14 @@
 # Optional defense-in-depth automations. The controller already pauses Music
 # Assistant and releases A2DP when the bar reports an external source, but these
 # make the behaviour explicit if you disable the controller-side side effects.
+# `media_player.soundbar` below is the Music Assistant player: replace it with your MA entity ID.
 
 - id: soundbar_pause_ma_on_external_source
   alias: "Soundbar: pause Music Assistant when the bar leaves Bluetooth"
   mode: restart
   triggers:
     - trigger: state
-      entity_id: sensor.soundbar_active_source
+      entity_id: sensor.soundbar_source_active
       from: "Bluetooth"
   conditions:
     - condition: template
@@ -22,7 +23,7 @@
   mode: single
   triggers:
     - trigger: state
-      entity_id: sensor.soundbar_stop_reason
+      entity_id: sensor.soundbar_disconnect_reason
       to: "reconnect_failed"
   actions:
     - action: persistent_notification.create

@@ -83,12 +83,14 @@ def test_env_overrides_mqtt_and_bt(tmp_path: Path):
             "SSB_MQTT_PORT": "1884",
             "SSB_MQTT_USERNAME": "user2",
             "SSB_BT_MAC": "11:22:33:44:55:66",
+            "SSB_BT_ADAPTER": "hci2",
             "SSB_LOG_LEVEL": "debug",
             "SSB_MA_TOKEN": "secret-ma",
         },
     )
     assert cfg.mqtt.host == "broker" and cfg.mqtt.port == 1884 and cfg.mqtt.username == "user2"
     assert cfg.bluetooth.mac == "11:22:33:44:55:66"
+    assert cfg.bluetooth.adapter == "hci2"
     assert cfg.app.log_level == "DEBUG"
 
 

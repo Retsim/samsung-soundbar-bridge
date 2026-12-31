@@ -1,5 +1,7 @@
 # Example Lovelace card block (paste into a manual card or a dashboard view).
-# Entity IDs assume app.name = "Soundbar Salon"; rename if you changed it.
+# Bridge entity IDs assume app.node_id = "soundbar" (default).
+# `media_player.soundbar` below is the Music Assistant player: replace it with
+# your MA media_player entity ID (it is not created by this bridge).
 
 type: vertical-stack
 cards:
@@ -14,7 +16,7 @@ cards:
         name: Source
       - entity: switch.soundbar_mute
         name: Mute
-      - entity: sensor.soundbar_state
+      - entity: sensor.soundbar_status
         name: State
       - entity: binary_sensor.soundbar_bluetooth
         name: Bluetooth control link
@@ -22,7 +24,7 @@ cards:
         name: Audio streaming
       - entity: sensor.soundbar_volume
         name: Soundbar volume (reported)
-      - entity: sensor.soundbar_stop_reason
+      - entity: sensor.soundbar_disconnect_reason
         name: Stop / disconnect reason
       - entity: sensor.soundbar_rssi
         name: RSSI
@@ -38,7 +40,7 @@ cards:
           action: perform-action
           perform_action: button.press
           target:
-            entity_id: button.soundbar_prepare_bluetooth
+            entity_id: button.soundbar_prepare_music
       - type: button
         name: Start music (MA)
         icon: mdi:play
@@ -46,7 +48,7 @@ cards:
           action: perform-action
           perform_action: button.press
           target:
-            entity_id: button.soundbar_start_music
+            entity_id: button.soundbar_music_play
       - type: button
         name: Return to TV (D.IN)
         icon: mdi:television

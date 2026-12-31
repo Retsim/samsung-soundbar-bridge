@@ -30,7 +30,7 @@ Environment: host Linux with Docker, paired bar, classic USB dongle first; then 
 ### 2.1 Pairing and transport
 
 - [ ] Pair + trust the bar with `bluetoothctl` on the host; A2DP sink appears in PipeWire/PulseAudio or Sendspin bridge.
-- [ ] Container starts, MQTT discovery appears, `availability=online`, no SPP connection at startup (`sensor.soundbar_state=disconnected`, `manual_override=true`).
+- [ ] Container starts, MQTT discovery appears, `availability=online`, no SPP connection at startup (`sensor.soundbar_status=disconnected`, `manual_override=true`).
 - [ ] Explicit reconnect: SPP connects on channel 1 or 2; `SYSTEM_INFO` reports `HW-K450`; no reboot/bluez restart needed.
 - [ ] Restart the container while TV is playing on D.IN: TV is not interrupted and the bar is not woken.
 - [ ] Container restart with the bar off: no connection attempt.

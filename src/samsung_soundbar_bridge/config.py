@@ -281,7 +281,7 @@ def load_config(
         mac=str(environ.get("SSB_BT_MAC", bt.get("mac", ""))).upper(),
         auto_detect=_bool(bt.get("auto_detect", True), "bluetooth.auto_detect"),
         name_hint=str(bt.get("name_hint", "Soundbar")),
-        adapter=str(bt.get("adapter", "hci0")),
+        adapter=str(environ.get("SSB_BT_ADAPTER", bt.get("adapter", "hci0"))),
         spp_channels=tuple(_int(c, "bluetooth.spp_channels") for c in channels_raw),
         connect_timeout=_float(bt.get("connect_timeout", 10.0), "bluetooth.connect_timeout"),
     )
