@@ -1,90 +1,60 @@
 # Samsung Soundbar Bridge
 
-**Bring an old Bluetooth-only Samsung soundbar back to life** — as a real Home Assistant / Music Assistant / Spotify player, with **no proprietary app, no cloud account for the bar, and no phone in the playback path**.
+This project gives an old Bluetooth-only Samsung soundbar a second life as a real Home Assistant / Music Assistant / Spotify player. No proprietary app, no cloud account for the bar, no phone in the middle — just Bluetooth, the way the speaker was designed.
 
-Tested with a **Samsung HW-K450 (2016)**, pure Bluetooth Classic (A2DP audio + SPP/RFCOMM remote-control protocol). The soundbar itself is never modified: it still works as a normal TV/AUX/Bluetooth speaker with its remote.
+It has been built and tested with a **Samsung HW-K450 (2016)**. The soundbar stays untouched: it still works as a normal TV/AUX/Bluetooth speaker with its remote.
 
-> 🇫🇷 Guide pas à pas en français (Home Assistant Container + barre seule) : [`docs/GUIDE_DEMARRAGE.md`](docs/GUIDE_DEMARRAGE.md)
+## The old Samsung app did the hard part
 
-## The principle in one picture
+Samsung's old **Audio Remote** Android app (`com.samsung.samsungband`) controlled these soundbars over Bluetooth **SPP/RFCOMM** — a plain Bluetooth serial channel. That is how it changed sources, volume, mute, power and so on without Wi-Fi or an account.
 
-An old Bluetooth-only bar has **two Bluetooth jobs**:
+We reverse-engineered the useful parts of that old app's Bluetooth protocol and put them in a small companion service. You do **not** need to install or run the Samsung app: we simply speak the same Bluetooth dialect it used to talk to the bar. The bar itself only needs to be paired over Bluetooth.
 
-1. **Audio** — A2DP, a normal Bluetooth speaker link.
-2. **Control** — SPP/RFCOMM, the proprietary channel used by Samsung's old phone app for source, volume, mute, power, etc.
+Meanwhile, Sendspin Bluetooth Bridge handles the normal audio side (A2DP) and Music Assistant handles playback. Our service coordinates the two over MQTT. If someone switches the bar to TV or AUX with the remote, the music pauses and the bar stays where the human put it. An explicit Play brings Bluetooth back.
 
-[Sendspin Bluetooth Bridge](https://github.com/trudenboy/sendspin-bt-bridge) already owns A2DP + BlueZ + Music Assistant. This project is the missing **control + priority companion**: it speaks Samsung SPP and coordinates with Sendspin over MQTT.
-
-```mermaid
-flowchart LR
-    subgraph sources["Where music comes from"]
-        SP["Spotify app / Spotify Connect"]
-        MAUI["Music Assistant app / web"]
-        HAU["Home Assistant / Assist voice"]
-    end
-
-    subgraph server["Home server"]
-        MQ["Mosquitto (MQTT)"]
-        MA["Music Assistant"]
-        SS["Sendspin BT Bridge"]
-        SB["Samsung Soundbar Bridge<br/>(this project)"]
-    end
-
-    BAR["Old Samsung soundbar<br/>(Bluetooth only)"]
-
-    SP --> MA
-    MAUI --> MA
-    HAU --> MA
-    MA -->|"Sendspin stream"| SS
-    SS -->|"A2DP audio"| BAR
-    SB -->|"SPP/RFCOMM control"| BAR
-    MQ --- SS
-    MQ --- SB
-    MQ --- MA
-    HAU -->|"MQTT Discovery"| SB
-```
-
-### Audio and control are separate — on purpose
+## How it fits together
 
 ```mermaid
-flowchart TB
-    A["Audio path<br/>Music Assistant → Sendspin → A2DP → soundbar"] --> B["Keep it simple:<br/>normal Bluetooth A2DP"]
-    C["Control path<br/>HA/Assist/dashboard → this bridge → SPP → soundbar"] --> D["Original Bluetooth remote protocol<br/>no proprietary phone app needed"]
-    E["Priority rules<br/>manual remote/button always wins"] --> F["D.IN/AUX/TV selected → pause MA + release A2DP<br/>explicit Play → switch back to Bluetooth"]
+graph LR
+    A["Spotify, Music Assistant, Home Assistant"] --> B["Music Assistant"]
+    B --> C["Sendspin Bluetooth Bridge"]
+    C -->|"A2DP audio"| D["Old Samsung soundbar"]
+    E["Home Assistant, dashboard, voice"] --> F["Samsung Soundbar Bridge"]
+    F -->|"SPP control"| D
+    F <-->|"MQTT"| C
 ```
 
-### Why a companion? (and why it is “Bluetooth only, no fuss”)
+The audio path and the control path are deliberately separate:
 
-- The soundbar does **not** need Wi-Fi, an app, an account, or a firmware hack: it is used exactly as a Bluetooth speaker.
-- Sendspin Bluetooth Bridge already provides BlueZ pairing, A2DP sink profile, Sendspin/Music Assistant plumbing, reconnects and HA discovery.
-- It has no Samsung RFCOMM/SPP support. This project adds a small, tested **Samsung SPP driver + state machine + MQTT/HA control surface**, and talks to Sendspin only through its public MQTT contract.
-- If a human uses the soundbar remote or switches to **D.IN** (TV), Home Assistant stops Music Assistant, releases A2DP and **does not steal the bar back**. A new explicit Play/music request is required.
+```mermaid
+graph TD
+    A["Audio: Music Assistant to Sendspin to A2DP to soundbar"] --> B["Normal Bluetooth speaker, no app needed"]
+    C["Control: Home Assistant to bridge to SPP to soundbar"] --> D["Same protocol as the old Samsung Audio Remote app"]
+    E["Someone changes source on the bar"] --> F["Pause music and release A2DP, keep the chosen source"]
+    G["Explicit Play again"] --> H["Switch back to Bluetooth and resume"]
+```
 
-## Features
+## Which soundbars?
 
-- **Source control** over SPP: `D.IN` (optical/TV), `Bluetooth` (A2DP), `AUX`, `HDMI`, `USB`.
-- **Music preparation**: connect SPP → enable Bluetooth Power → wake A2DP via Sendspin → confirm audio output is ready → play.
-- **Manual priority**:
-  - source change on the bar itself → pause Music Assistant + release A2DP;
-  - power-off notice → standby, no retry;
-  - radio loss → controlled retry with backoff;
-  - unknown disconnect → manual takeover by default.
-- **Explicit, non-intrusive startup**: no SPP/A2DP connection at container start (never wakes the bar or interrupts TV on reboot).
-- **Home Assistant MQTT Discovery**: stable entities (`select.soundbar_source`, `switch.soundbar_mute`, `button.soundbar_prepare_music`, `button.soundbar_music_play`, `button.soundbar_return_to_tv`, `button.soundbar_power_off`, volume buttons, sensors/binary sensors) and a Music Assistant `media_player` for playback.
-- **Controls work on demand**: explicit SPP buttons reconnect SPP automatically if the bar dropped the control channel.
-- **No fake entities**: no unvalidated absolute-volume number, no power-on switch, no bass/sound-mode selector.
-- **Docker-ready**: non-root runtime with only `CAP_NET_RAW`, host BlueZ over D-Bus, healthcheck, no `.env`, no config file in Docker (all values directly in `environment:`).
+The old Samsung Audio Remote app lists these families:
 
-## Quick start (Home Assistant Container)
+- **HW-J, HW-K, HW-M, HW-N, HW-R** — 2, 3, 4, 5 and 6 series (2015–2019 models, e.g. HW-K450, HW-K550, HW-K650, HW-J450, HW-J550, HW-M450, HW-N450, HW-R450…)
+- **HW-J6000(R)**
+- **HW-Q6\*R** series
 
-### What you need
+Only the **HW-K450** is tested end to end here. The other families above share the same old app and protocol family, so basic controls are likely to work, but each model exposes its own source list and features. Start with basic controls and check what your model actually answers before relying on it. Samsung GIGA systems used the same app but are not the target of this project.
 
-- A Linux host with **BlueZ** and a Bluetooth adapter (onboard or USB dongle) that can pair the soundbar.
-- **Home Assistant** (Container is the tested setup) with the **MQTT** integration.
-- **Mosquitto** MQTT broker reachable from the containers.
-- **Music Assistant** (mandatory) with a music source (e.g. Spotify) and the **Sendspin** player provider.
-- **Sendspin Bluetooth Bridge** running on the same host, with the soundbar configured as a Bluetooth A2DP player.
-- The soundbar paired once on the host:
+## What it does
+
+It gives you a source selector (D.IN/TV, Bluetooth, AUX, HDMI, USB), volume up/down, mute, prepare-Bluetooth, start-music, return-to-TV and power-off buttons in Home Assistant, plus status entities for source, Bluetooth, streaming, RSSI and stop reason. Playback controls stay on the Music Assistant `media_player`, so you do not get duplicate players.
+
+The priority rules are the point of the project. A source change on the bar itself pauses Music Assistant and releases A2DP without grabbing the bar back. Power-off puts it in standby. An unexpected disconnect is treated as a manual takeover by default. Nothing connects or wakes the bar when the container starts. And there are no invented entities for things that were never validated on the bar (absolute volume, bass, sound modes).
+
+## Quick start
+
+You need a Linux host with BlueZ and a Bluetooth adapter, Home Assistant (Container is the tested setup) with MQTT, a Mosquitto broker, Music Assistant with the Sendspin player provider and a music source, and Sendspin Bluetooth Bridge running on the same host with the soundbar configured as a Bluetooth A2DP player.
+
+Pair the soundbar once with the host:
 
 ```bash
 bluetoothctl
@@ -92,14 +62,12 @@ power on
 agent on
 default-agent
 scan on
-# wait for "[AV] Samsung Soundbar K450 K-Series" (or similar)
+# pick "[AV] Samsung Soundbar K450 K-Series" or similar
 pair AA:BB:CC:DD:EE:FF
 trust AA:BB:CC:DD:EE:FF
 ```
 
-### 1. Create the compose file
-
-Copy [`docker-compose.example.yml`](docker-compose.example.yml) to `docker-compose.yml` and edit the `environment:` block directly (no `.env`, no config file inside Docker):
+Copy `docker-compose.example.yml` to `docker-compose.yml`, then edit the `environment:` block directly. There is no `.env` and no config file inside Docker: every setting lives right there. Set the MQTT broker values, then the two required Music Assistant values: `SSB_MA_TOKEN` (create a long-lived token in Music Assistant) and `SSB_MA_PLAYER_ID` (the player ID from Music Assistant's player settings, usually `pl…`). Leave `SSB_BT_MAC` and `SSB_SENDSPIN_PLAYER_ID` empty and they are found automatically from host BlueZ and Sendspin's Home Assistant MQTT discovery.
 
 ```yaml
 services:
@@ -116,22 +84,16 @@ services:
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
     environment:
       SSB_APP_NODE_ID: "soundbar"
-      SSB_APP_NAME: "Soundbar Salon"
+      SSB_APP_NAME: "Living room soundbar"
       SSB_APP_MODEL: "HW-K450"
       SSB_LOG_LEVEL: "INFO"
-
-      # Existing MQTT broker (same user as the rest of your stack)
       SSB_MQTT_HOST: "127.0.0.1"
       SSB_MQTT_PORT: "1883"
       SSB_MQTT_USERNAME: ""
       SSB_MQTT_PASSWORD: ""
       SSB_DISCOVERY_PREFIX: "homeassistant"
-
-      # Leave empty for auto-detection on the host BlueZ / Sendspin MQTT discovery
       SSB_BT_MAC: ""
       SSB_SENDSPIN_PLAYER_ID: ""
-
-      # Music Assistant (required)
       SSB_MA_URL: "http://127.0.0.1:8095"
       SSB_MA_TOKEN: "REPLACE_WITH_MA_LONG_LIVED_TOKEN"
       SSB_MA_PLAYER_ID: "REPLACE_WITH_MA_PLAYER_ID"
@@ -139,65 +101,26 @@ services:
       test: ["CMD", "samsung-soundbar-bridge", "--healthcheck"]
 ```
 
-> If you build locally instead of GHCR, use `build: .` and `image: samsung-soundbar-bridge:local`.
+If you prefer building locally, use `build: .` and `image: samsung-soundbar-bridge:local`.
 
-Where to find the two Music Assistant values:
-
-- `SSB_MA_TOKEN`: Music Assistant → profile/security → create a long-lived token.
-- `SSB_MA_PLAYER_ID`: Music Assistant player settings for the soundbar (the **player ID**, e.g. `pl…`, not the HA entity ID).
-
-The soundbar MAC (`SSB_BT_MAC`) and Sendspin MQTT player ID (`SSB_SENDSPIN_PLAYER_ID`) can stay empty: they are auto-detected.
-
-### 2. Start
+Start it and watch the logs:
 
 ```bash
 docker compose up -d --build
 docker compose logs -f samsung-soundbar-bridge
 ```
 
-Expected logs: MQTT connected, `Published 26 Home Assistant discovery payloads`, then after Sendspin discovery:
-`Auto-detected Sendspin player '…' for soundbar AA:BB:CC:DD:EE:FF`.
+You should see the MQTT connection, 26 Home Assistant discovery payloads, and a line saying it auto-detected the Sendspin player for the soundbar. Home Assistant then shows a **Soundbar** device with the source selector, buttons, sensors and controls. A ready-made dashboard card, scripts and automations are in `examples/homeassistant/`.
 
-### 3. Use it in Home Assistant
+## Under the hood
 
-MQTT Discovery creates a **Soundbar Salon** device with:
+The service is a small Python companion: an SPP frame parser/driver, an explicit state machine for the manual-priority rules, a coordinator that talks to Sendspin and Music Assistant, and an MQTT interface that publishes Home Assistant discovery. It never starts `bluetoothd`, never touches the adapter itself, and only needs host BlueZ's D-Bus socket plus the `NET_RAW` capability for opening the RFCOMM socket. State and commands to Sendspin use its existing public MQTT topics; no image or code of Sendspin or Music Assistant is modified.
 
-- `media_player.<ma-player>` (from Music Assistant, not duplicated here): play/pause/volume/browse;
-- `select.soundbar_source` — `D.IN`, `Bluetooth`, `AUX`, `HDMI`, `USB`;
-- `switch.soundbar_mute`, volume buttons, `button.soundbar_prepare_music`, `button.soundbar_music_play`, `button.soundbar_power_off`, `button.soundbar_return_to_tv`;
-- status sensors/binary sensors (state, source, Bluetooth, streaming, RSSI, stop reason, etc.).
-
-A simple dashboard view and scripts/automations are in [`examples/homeassistant/`](examples/homeassistant/).
-
-## Validated on real HW-K450 (2026-12-31)
-
-| Feature | Status |
-|---|---|
-| SPP connect/probe, source switching (`D.IN` ↔ `Bluetooth`), volume +/−, mute, play/pause buttons | ✅ tested on hardware |
-| A2DP audio through Sendspin + Music Assistant (Spotify) | ✅ tested |
-| MQTT Discovery + HA dashboard/entities | ✅ tested |
-| Manual source priority (D.IN pauses MA and releases A2DP) | ✅ tested |
-| Bluetooth Power On / wake behavior | ✅ when enabled on the bar; depends on bar standby state |
-| Absolute volume, bass/sound modes | ❌ intentionally not exposed (not validated) |
-
-See [`docs/TESTING.md`](docs/TESTING.md), [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md), and [`docs/SYSTEME_DEPLOYE.md`](docs/SYSTEME_DEPLOYE.md) for the full bench/field feedback and deployment notes.
-
-## Documentation
-
-| Document | Contents |
-|---|---|
-| [`docs/GUIDE_DEMARRAGE.md`](docs/GUIDE_DEMARRAGE.md) | Débutant, pas à pas en français (HA Container + barre) |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Design, state machine, MQTT/Sendspin integration, extension points |
-| [`docs/INSTALL.md`](docs/INSTALL.md) | Host/BlueZ preparation, permissions, Docker, troubleshooting |
-| [`docs/HOME_ASSISTANT.md`](docs/HOME_ASSISTANT.md) | Entities, scripts/automations, dashboard, voice/Assist usage |
-| [`docs/SYSTEME_DEPLOYE.md`](docs/SYSTEME_DEPLOYE.md) | Exemple de déploiement complet (MA + Sendspin + Spotify + voix locale) |
-| [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) | Verified versions and constraint notes (HA/MA/Sendspin) |
-| [`docs/COMMANDS.md`](docs/COMMANDS.md) | SPP command catalogue and hardware validation status |
-| [`docs/research/`](docs/research/) | Reverse-engineering notes, protocol analysis, original findings |
+A deeper description lives in `docs/ARCHITECTURE.md`, with install details in `docs/INSTALL.md`, the Home Assistant side in `docs/HOME_ASSISTANT.md`, and the command catalogue plus bench status in `docs/COMMANDS.md` and `docs/TESTING.md`. Reverse-engineering notes are kept in `docs/research/`.
 
 ## Development
 
-Python ≥ 3.11 (3.13 recommended); no Bluetooth hardware needed for the test suite.
+Python 3.11+ is enough; the test suite does not need Bluetooth hardware.
 
 ```bash
 python -m venv .venv
@@ -209,16 +132,10 @@ samsung-soundbar-bridge --config examples/config.toml --check-config
 samsung-soundbar-bridge --config examples/config.toml --dump-discovery | head -40
 ```
 
-The test suite covers SPP framing/commands, state machine/manual priority, async driver, coordinator, MQTT discovery/commands, and an in-memory HW-K450 simulator.
+## Honest notes
 
-## Limitations / honest notes
-
-- The soundbar is used **only over Bluetooth** (A2DP + SPP). There is no Wi-Fi/app/cloud integration for the bar itself.
-- Opening SPP while A2DP is streaming can disturb the A2DP transport on some HW-K450/BlueZ setups; the bridge avoids unnecessary SPP opens during active playback and reconnects SPP only for explicit controls.
-- Bluetooth range/latency depends on your adapter/placement; a USB dongle near the bar or wired host link is recommended over long/remote USB links.
-- Some SPP commands from Samsung's Android app (bass, sound modes, absolute volume) are not exposed because they are unvalidated on the bar.
-- Voice/Assist/TTS/STT is not part of this container: use your existing Home Assistant Assist pipeline (Speech-to-Phrase/Whisper + Piper, or an LLM agent) against the Music Assistant `media_player`.
+The bar is used purely over Bluetooth: A2DP for sound, SPP for control. There is no Wi-Fi or Samsung cloud path for the bar. Opening SPP while A2DP is streaming can disturb the audio link on some HW-K450/BlueZ combinations, so the bridge avoids opening SPP during active playback when it does not know the source, and only reconnects SPP on an explicit button press. Bluetooth range and latency depend on your host adapter and placement; a USB dongle near the bar or a local host is much nicer than a long remote USB link. Commands that were only used by Samsung's other remotes (bass, sound modes, absolute volume) are left out until they are actually validated.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Samsung and HW-K450 are trademarks of Samsung Electronics. Protocol findings are an independent interoperability analysis; no Samsung code or APK is distributed here.
+MIT. Samsung and HW-K450 are trademarks of Samsung Electronics. The protocol notes are an independent interoperability study; no Samsung app or APK code is included in this repository.

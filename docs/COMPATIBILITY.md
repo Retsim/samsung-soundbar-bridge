@@ -38,5 +38,5 @@ Verified against `v3.5.1` tag `ce482d5` (our working clone `0b7070b` differs fro
 
 ## Not verified in this development environment
 
-- No physical HW-K450, no Bluetooth adapter and no live MQTT/Home Assistant/Sendspin/Music Assistant instance were available here. Hardware behaviour and end-to-end integration remain to be validated with `docs/TESTING.md`.
+- Hardware validation on a real HW-K450 (2026-12-31): SPP source switching (D.IN ↔ Bluetooth), volume, mute, playback controls, MQTT Discovery and Music Assistant/Spotify playback were verified. Absolute volume, bass and sound modes remain unexposed/unvalidated.
 - The GHCR image for this project is not published from this workspace (workflow only).
