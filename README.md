@@ -96,6 +96,8 @@ pair AA:BB:CC:DD:EE:FF
 trust AA:BB:CC:DD:EE:FF
 ```
 
+The prebuilt multi-arch image (`linux/amd64`, `linux/arm64`) is on GHCR, so no local build is needed: `docker pull ghcr.io/retsim/samsung-soundbar-bridge:latest`.
+
 Copy `docker-compose.example.yml` to `docker-compose.yml`, then edit the `environment:` block directly. There is no `.env` and no config file inside Docker: every setting lives right there. Set the MQTT broker values, then the two required Music Assistant values: `SSB_MA_TOKEN` (create a long-lived token in Music Assistant) and `SSB_MA_PLAYER_ID` (the player ID from Music Assistant's player settings, usually `pl…`). Leave `SSB_BT_MAC` and `SSB_SENDSPIN_PLAYER_ID` empty and they are found automatically from host BlueZ and Sendspin's Home Assistant MQTT discovery. `SSB_BT_ADAPTER` defaults to `hci0` and is only used for the read-only dongle-outage check.
 
 ```yaml

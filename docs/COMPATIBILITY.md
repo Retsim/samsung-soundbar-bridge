@@ -39,4 +39,4 @@ Verified against `v3.5.1` tag `ce482d5` (our working clone `0b7070b` differs fro
 ## Not verified in this development environment
 
 - Hardware validation on a real HW-K450 (2026-12-31): SPP source switching (D.IN ↔ Bluetooth), volume, mute, playback controls, MQTT Discovery and Music Assistant/Spotify playback were verified. Absolute volume, bass and sound modes remain unexposed/unvalidated.
-- The GHCR image for this project is not published from this workspace (workflow only).
+- Prebuilt multi-arch images (`linux/amd64`, `linux/arm64`) are published to GHCR (`ghcr.io/retsim/samsung-soundbar-bridge:latest`) by GitHub Actions on `main` pushes and `v*` tags.
