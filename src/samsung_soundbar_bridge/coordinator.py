@@ -636,24 +636,24 @@ class Coordinator:
                 after.state.value,
             )
         await self._notify()
-        if (
-            before.bluetooth_connected
-            and before.streaming
-            and not state.bluetooth_connected
-            and not state.standby
-            and after.playback_intent == PlaybackIntent.MUSIC
-            and not after.manual_override
-        ):
-            # The A2DP link dropped while we were streaming.  The usual cause is
-            # the user changing source on the bar itself (D.IN, TV, ...); never
-            # let Sendspin auto-reconnect and steal the bar back from the user.
+        if before.bluetooth_connected and not state.bluetooth_connected and not state.standby:
+            # The A2DP link dropped outside a deliberate release/standby.  This
+            # is how a user power-off (or a source change on the bar) looks
+            # from Sendspin: never let its auto-reconnect wake the bar back up.
+            # Park Sendspin in standby immediately; an explicit Play later will
+            # wake it (and Bluetooth Power On can wake the bar).
+            was_streaming = before.streaming
             logger.info(
-                "A2DP link lost while streaming: manual takeover (pause MA and release Sendspin A2DP)"
+                "A2DP link lost (streaming=%s): manual takeover (release Sendspin A2DP%s)",
+                was_streaming,
+                ", pause MA" if was_streaming else "",
             )
             self._cancel_retry()
             self.state_machine.apply(SppDisconnected(cause="manual", allow_reconnect=False))
             await self._notify()
-            self._spawn(self._manual_takeover_side_effects(), name="a2dp-loss-takeover")
+            self._spawn(
+                self._manual_takeover_side_effects(pause_ma=was_streaming), name="a2dp-loss-takeover"
+            )
             return
         if (
             state.bluetooth_connected
@@ -800,8 +800,8 @@ class Coordinator:
         if should_pause:
             await self.music_assistant.pause()
 
-    async def _manual_takeover_side_effects(self) -> None:
-        await self._pause_and_release()
+    async def _manual_takeover_side_effects(self, *, pause_ma: bool | None = None) -> None:
+        await self._pause_and_release(pause_ma=pause_ma)
         await self._notify()
 
     async def _external_takeover(self, source: int) -> None:
