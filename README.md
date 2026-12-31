@@ -14,24 +14,37 @@ Meanwhile, Sendspin Bluetooth Bridge handles the normal audio side (A2DP) and Mu
 
 ## How it fits together
 
-```mermaid
-graph LR
-    A["Spotify, Music Assistant, Home Assistant"] --> B["Music Assistant"]
-    B --> C["Sendspin Bluetooth Bridge"]
-    C -->|"A2DP audio"| D["Old Samsung soundbar"]
-    E["Home Assistant, dashboard, voice"] --> F["Samsung Soundbar Bridge"]
-    F -->|"SPP control"| D
-    F <-->|"MQTT"| C
+```text
+Spotify / Music Assistant / Home Assistant
+                     |
+                     v
+             Music Assistant
+                     | Sendspin
+                     v
+        Sendspin Bluetooth Bridge
+                     | A2DP (sound)
+                     v
+            Old Samsung soundbar
+                     ^
+                     | SPP (control, old Samsung app protocol)
+                     |
+        Samsung Soundbar Bridge <--- MQTT ---> Sendspin
+                     ^
+                     | MQTT Discovery
+             Home Assistant
 ```
 
 The audio path and the control path are deliberately separate:
 
-```mermaid
-graph TD
-    A["Audio: Music Assistant to Sendspin to A2DP to soundbar"] --> B["Normal Bluetooth speaker, no app needed"]
-    C["Control: Home Assistant to bridge to SPP to soundbar"] --> D["Same protocol as the old Samsung Audio Remote app"]
-    E["Someone changes source on the bar"] --> F["Pause music and release A2DP, keep the chosen source"]
-    G["Explicit Play again"] --> H["Switch back to Bluetooth and resume"]
+```text
+AUDIO    Music Assistant -> Sendspin -> A2DP -> soundbar
+CONTROL  Home Assistant -> bridge -> SPP -> soundbar
+
+Someone changes source on the bar
+  -> pause music, release A2DP, stay on that source
+
+Explicit Play again
+  -> switch back to Bluetooth and resume
 ```
 
 ## Which soundbars?
