@@ -822,6 +822,11 @@ class Coordinator:
                 except Exception as exc:
                     logger.debug("Streaming started but SPP reconnect failed: %s", exc)
                     return
+                # The SPP connect probe may have just reported the real source;
+                # never switch/reconnect if the bar is already on Bluetooth.
+                snapshot = self.snapshot
+                if snapshot.source in (None, int(p.Source.MOBILE)):
+                    return
             self._cancel_retry()
             self.state_machine.apply(ConnectRequested(reason="music"))
             await self._notify()
@@ -829,12 +834,6 @@ class Coordinator:
                 result = await self._switch_source_local(p.Source.MOBILE)
                 if result.source == int(p.Source.MOBILE):
                     logger.info("Music streaming started: switched soundbar source to Bluetooth")
-                    if self.sendspin.enabled:
-                        # Switching the bar's source can make the bar page us
-                        # first (ACL role peripheral); BlueZ then registers no
-                        # A2DP sink.  Force a host-initiated disconnect/connect
-                        # so WirePlumber creates the Bluetooth audio sink again.
-                        await self._publish_bridge_commands([("reconnect", "PRESS")])
                 else:
                     logger.warning(
                         "Music streaming started but bar reported source %s",
