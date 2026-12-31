@@ -816,7 +816,10 @@ class Coordinator:
 
         async with self._op_lock:
             snapshot = self.snapshot
-            if snapshot.source == int(p.Source.MOBILE):
+            if snapshot.source in (None, int(p.Source.MOBILE)):
+                # Unknown source after a bridge restart: do NOT open SPP while
+                # A2DP is streaming.  On the HW-K450 opening SPP can drop the
+                # A2DP transport and leave Sendspin stuck on its fallback sink.
                 return
             if not self.driver.connected:
                 try:
