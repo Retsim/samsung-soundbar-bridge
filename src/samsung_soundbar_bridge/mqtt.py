@@ -547,7 +547,7 @@ class MqttService:
             # Sendspin Bluetooth Bridge publishes retained HA discovery configs
             # containing state_topic=sendspin/<player_id>/state and the device's
             # Bluetooth MAC.  Watch them once to bind the player automatically.
-            pattern = f"{cfg.mqtt.discovery_prefix}/+/sendspin_+/+/config"
+            pattern = f"{cfg.mqtt.discovery_prefix}/+/+/config"
             await client.subscribe(pattern, qos=1)
             logger.info("Waiting for Sendspin Bluetooth Bridge discovery on %s", pattern)
 

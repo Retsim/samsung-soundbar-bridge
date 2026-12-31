@@ -454,7 +454,7 @@ async def test_mqtt_auto_detects_sendspin_player_for_soundbar_mac(tmp_path: Path
     service._connected = True
     await service._on_connect(client)
     assert link.bound is False
-    assert ("homeassistant/+/sendspin_+/+/config", 1) in client.subscribed
+    assert ("homeassistant/+/+/config", 1) in client.subscribed
     # Discovery for another speaker is ignored.
     other = {
         "unique_id": "sendspin_other_bluetooth_connected",
