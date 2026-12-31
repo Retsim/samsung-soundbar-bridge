@@ -1,8 +1,24 @@
 # Samsung Soundbar Bridge
 
-This project gives an old Bluetooth-only Samsung soundbar a second life as a real Home Assistant / Music Assistant / Spotify player. No proprietary app, no cloud account for the bar, no phone in the middle — just Bluetooth, the way the speaker was designed.
+**Important: this is not a standalone music system.** It is a small, specific extension for an existing Home Assistant + Music Assistant + Sendspin Bluetooth Bridge setup. Our Docker image only adds Samsung SPP control and the user-priority logic; it handles no audio, no streaming, no playlist, no Bluetooth pairing and no playback by itself. The soundbar still plays through Sendspin and Music Assistant.
+
+That said, it gives an old Bluetooth-only Samsung soundbar a second life as a real Home Assistant / Music Assistant / Spotify player — no proprietary app, no cloud account for the bar, no phone in the middle, just Bluetooth the way the speaker was designed.
 
 It has been built and tested with a **Samsung HW-K450 (2016)**. The soundbar stays untouched: it still works as a normal TV/AUX/Bluetooth speaker with its remote.
+
+## What has to be running already
+
+Before adding this container, you already need these images/services on the host (they are not bundled here):
+
+| Existing service | Docker image (example) | Why this project depends on it |
+|---|---|---|
+| Home Assistant + MQTT integration | `ghcr.io/home-assistant/home-assistant:stable` | Dashboard, MQTT Discovery entities, Assist/voice, automations |
+| MQTT broker | `eclipse-mosquitto` | Carries discovery, state and commands between HA, Music Assistant, Sendspin and this bridge |
+| Music Assistant | `ghcr.io/music-assistant/server:latest` | Music library/streaming (Spotify provider optional) and the `media_player` used for playback |
+| Sendspin Bluetooth Bridge | `ghcr.io/trudenboy/sendspin-bt-bridge:latest` | BlueZ pairing, A2DP audio link, Sendspin daemon, Music Assistant playback, standby/wake |
+| **Samsung Soundbar Bridge (this repo)** | `ghcr.io/Retsim/samsung-soundbar-bridge:latest` | Adds the missing Samsung SPP/RFCOMM control channel and coordinates it with Sendspin via MQTT |
+
+If you do not already run Home Assistant, Music Assistant and Sendspin Bluetooth Bridge, this project is not the right starting point — set those up first, then add this small companion.
 
 ## The old Samsung app did the hard part
 
