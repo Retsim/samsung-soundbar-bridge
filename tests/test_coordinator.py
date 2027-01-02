@@ -84,6 +84,25 @@ async def test_prepare_music_can_wake_via_bridge_if_first_spp_fails(runtime_fact
 
 
 @pytest.mark.asyncio
+async def test_prepare_music_wakes_a2dp_before_connecting_spp(runtime_factory, tmp_path: Path):
+    """Cold start must wake A2DP before SPP: SPP-first can prevent the
+    BlueZ/WirePlumber A2DP sink from ever registering on the HW-K450."""
+    rt = runtime_factory(make_config(tmp_path))
+    await rt.coordinator.start()
+    bridge_commands_at_first_spp: list[int] = []
+    original_connect = rt.transport.connect
+
+    async def recording_connect(*args, **kwargs):
+        bridge_commands_at_first_spp.append(len(rt.bridge_commands))
+        return await original_connect(*args, **kwargs)
+
+    rt.transport.connect = recording_connect  # type: ignore[method-assign]
+    assert await rt.coordinator.prepare_music() is True
+    assert bridge_commands_at_first_spp, "SPP connect was never attempted"
+    assert bridge_commands_at_first_spp[0] >= 1, "A2DP wake must be published before the first SPP connect"
+
+
+@pytest.mark.asyncio
 async def test_prepare_music_fails_cleanly_when_bar_unreachable(runtime_factory, tmp_path: Path):
     rt = runtime_factory(make_config(tmp_path))
     rt.transport.fail_connect_until = 10

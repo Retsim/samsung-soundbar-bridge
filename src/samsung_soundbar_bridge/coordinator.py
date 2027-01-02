@@ -399,10 +399,15 @@ class Coordinator:
     async def prepare_music(self, *, claim_audio: bool = False) -> bool:
         """Explicitly prepare Bluetooth/A2DP for Music Assistant playback.
 
-        Steps: wake/connect SPP, ensure Bluetooth Power, select Mobile (6), ask
-        Sendspin BT Bridge to bring A2DP up, wait for the output to be ready.
-        It does not start playback: Home Assistant / Music Assistant does that
-        after this action returns successful, avoiding lost first seconds.
+        Steps: wake A2DP via the Sendspin bridge first, wait for the output to
+        be ready, then connect SPP, ensure Bluetooth Power and select Mobile
+        (6).  It does not start playback: Home Assistant / Music Assistant does
+        that after this action returns successful, avoiding lost first seconds.
+
+        A2DP must come up before SPP: on the HW-K450, opening the SPP/RFCOMM
+        control channel first can prevent BlueZ/WirePlumber from registering
+        the A2DP sink at all (audio then silently plays to Sendspin's fallback
+        sink), while connecting SPP after A2DP is established coexists fine.
         """
 
         async with self._op_lock:
@@ -412,6 +417,31 @@ class Coordinator:
             await self._notify()
             if self.config.sendspin.enabled and not self.sendspin.enabled and self.sendspin.config.auto_detect:
                 await self.sendspin.wait_bound(self.config.sendspin.discovery_timeout)
+            # 1) Wake A2DP first.  With zero-config auto-detection, no bridge
+            # found simply means SPP-only control (or Local Audio manages A2DP
+            # itself), so readiness is not required in that case.
+            if self.config.sendspin.enabled and not self.sendspin.bound:
+                logger.warning(
+                    "No Sendspin Bluetooth Bridge player was discovered for %s; "
+                    "continuing without A2DP readiness confirmation",
+                    self.snapshot.model or "this soundbar",
+                )
+            elif self.config.sendspin.enabled:
+                commands = self.sendspin.prepare_commands()
+                if commands:
+                    await self._publish_bridge_commands(commands)
+                ready = await self.sendspin.wait_for(
+                    lambda state: state.ready_for_audio,
+                    timeout=self.config.sendspin.wake_timeout,
+                )
+                if not ready:
+                    logger.info("A2DP not ready after first wake; retrying with an explicit reconnect")
+                    await self._publish_bridge_commands(self.sendspin.explicit_reconnect_commands())
+                    await self.sendspin.wait_for(
+                        lambda state: state.ready_for_audio,
+                        timeout=self.config.sendspin.wake_timeout,
+                    )
+            # 2) SPP only after the A2DP wake attempt above.
             if not await self._ensure_spp_for_action(allow_bridge_wake=True):
                 self.state_machine.apply(ExplicitDisconnect(DisconnectReason.RECONNECT_FAILED.value))
                 self._handle_error("Music preparation failed: SPP connection unavailable")
@@ -432,22 +462,10 @@ class Coordinator:
                             logger.info("Bluetooth Power enabled on soundbar")
                     except Exception as exc:
                         logger.debug("Bluetooth Power check/enable skipped: %s", exc)
-                # Ask the bridge to wake the A2DP/ACL link before switching the
-                # bar to Bluetooth.  If we switch the bar first while Sendspin
-                # is in standby, the bar opens an ACL link on its own and
-                # BlueZ/WirePlumber may never register the A2DP sink.
-                # With zero-config auto-detection, no bridge found simply means
-                # SPP-only control (or Local Audio manages A2DP itself).
-                if self.config.sendspin.enabled and not self.sendspin.bound:
-                    logger.warning(
-                        "No Sendspin Bluetooth Bridge player was discovered for %s; "
-                        "continuing without A2DP readiness confirmation",
-                        self.snapshot.model or "this soundbar",
-                    )
-                commands = self.sendspin.prepare_commands()
-                if commands:
-                    await self._publish_bridge_commands(commands)
-                if self.sendspin.enabled:
+                # 3) Final readiness confirmation after SPP/source known.  This
+                # also gives Sendspin one more wake window to recover if the
+                # SPP connect or a source switch disturbed the A2DP link.
+                if self.config.sendspin.enabled and self.sendspin.bound:
                     ready = await self.sendspin.wait_for(
                         lambda state: state.ready_for_audio,
                         timeout=self.config.sendspin.wake_timeout,
