@@ -524,6 +524,24 @@ async def test_new_music_stream_after_manual_takeover_clears_override(runtime_fa
 
 
 @pytest.mark.asyncio
+async def test_stream_start_while_standby_publishes_wake(runtime_factory, tmp_path: Path):
+    """Direct MA play while Sendspin is parked on standby (no BT link) must
+    make the bridge publish the wake itself, not rely on Sendspin play
+    detection which can miss the transition."""
+    rt = runtime_factory(make_config(tmp_path, ma_enabled=True))
+    await rt.coordinator.start()
+    rt.sendspin.handle_state_payload(
+        json.dumps({"bluetooth_connected": False, "audio_streaming": False, "standby": True})
+    )
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    rt.sendspin.handle_state_payload(
+        json.dumps({"bluetooth_connected": False, "audio_streaming": True, "standby": True})
+    )
+    await rt.coordinator.on_sendspin_state(rt.sendspin.state)
+    assert await wait_until(lambda: ("set_standby", "OFF") in rt.bridge_commands)
+
+
+@pytest.mark.asyncio
 async def test_optional_source_probe_after_stream_stop_detects_external_source(runtime_factory, tmp_path: Path):
     from dataclasses import replace
 

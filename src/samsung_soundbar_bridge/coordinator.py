@@ -714,6 +714,16 @@ class Coordinator:
             logger.info("Music streaming started: explicit music request clears manual takeover")
             self._cancel_retry()
             self.state_machine.apply(ConnectRequested(reason="music"))
+        if starting_stream and state.standby and not state.bluetooth_connected and self.config.sendspin.enabled:
+            # Daemon parked on its fallback sink but MA just started streaming
+            # (e.g. direct play bypassing prepare): wake A2DP ourselves instead
+            # of relying solely on Sendspin's play detection, which can miss
+            # the transition when the daemon was already streaming to fallback.
+            logger.info("Music streaming while Sendspin is parked in standby: waking A2DP")
+            self._spawn(
+                self._publish_bridge_commands(self.sendspin.prepare_commands()),
+                name="wake-on-stream-start",
+            )
         self.state_machine.update_bridge_state(
             bluetooth_connected=state.bluetooth_connected,
             streaming=state.audio_streaming,
